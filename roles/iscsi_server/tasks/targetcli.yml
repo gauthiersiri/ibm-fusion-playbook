@@ -1,0 +1,116 @@
+---
+# roles/iscsi_server/tasks/targetcli.yml
+# Configure targetcli: block backstores, iSCSI target, LUNs, ACLs.
+# Uses the targetcli CLI — idempotent via exists checks before each create.
+
+# ── Backstores ────────────────────────────────────────────────────────────────
+
+- name: "[iscsi_server] Check existing block backstores"
+  ansible.builtin.command:
+    cmd: targetcli /backstores/block ls
+  register: _backstores_ls
+  changed_when: false
+  become: true
+
+- name: "[iscsi_server] Create block backstore for each LUN"
+  ansible.builtin.command:
+    cmd: "targetcli /backstores/block create {{ item.name }} {{ item.loop_device }}"
+  when: item.name not in _backstores_ls.stdout
+  become: true
+  loop: "{{ iscsi_luns }}"
+  loop_control:
+    label: "{{ item.name }} → {{ item.loop_device }}"
+  notify: save targetcli config
+
+# ── Target ────────────────────────────────────────────────────────────────────
+
+- name: "[iscsi_server] Check if target IQN already exists"
+  ansible.builtin.command:
+    cmd: targetcli /iscsi ls
+  register: _iscsi_ls
+  changed_when: false
+  become: true
+
+- name: "[iscsi_server] Create iSCSI target"
+  ansible.builtin.command:
+    cmd: "targetcli /iscsi create {{ iscsi_target_iqn }}"
+  when: iscsi_target_iqn not in _iscsi_ls.stdout
+  become: true
+  notify: save targetcli config
+
+# ── LUNs ──────────────────────────────────────────────────────────────────────
+
+- name: "[iscsi_server] Check existing LUNs in TPG1"
+  ansible.builtin.command:
+    cmd: "targetcli /iscsi/{{ iscsi_target_iqn }}/tpg1/luns ls"
+  register: _luns_ls
+  changed_when: false
+  become: true
+
+- name: "[iscsi_server] Create LUN for each backstore"
+  ansible.builtin.command:
+    cmd: "targetcli /iscsi/{{ iscsi_target_iqn }}/tpg1/luns create /backstores/block/{{ item.name }}"
+  when: item.name not in _luns_ls.stdout
+  become: true
+  loop: "{{ iscsi_luns }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: save targetcli config
+
+# ── ACLs ──────────────────────────────────────────────────────────────────────
+
+- name: "[iscsi_server] Check existing ACLs"
+  ansible.builtin.command:
+    cmd: "targetcli /iscsi/{{ iscsi_target_iqn }}/tpg1/acls ls"
+  register: _acls_ls
+  changed_when: false
+  become: true
+
+- name: "[iscsi_server] Create ACL for each initiator IQN"
+  ansible.builtin.command:
+    cmd: "targetcli /iscsi/{{ iscsi_target_iqn }}/tpg1/acls create {{ item }}"
+  when:
+    - iscsi_initiator_iqns | length > 0
+    - item not in _acls_ls.stdout
+  become: true
+  loop: "{{ iscsi_initiator_iqns }}"
+  loop_control:
+    label: "{{ item }}"
+  notify: save targetcli config
+
+- name: "[iscsi_server] Warn if no initiator IQNs configured"
+  ansible.builtin.debug:
+    msg: >
+      No initiator IQNs configured (iscsi_initiator_iqns is empty).
+      They will be pushed automatically by the fusion_access_san role
+      after collecting IQNs from OpenShift workers.
+  when: iscsi_initiator_iqns | length == 0
+
+# ── Save & start ──────────────────────────────────────────────────────────────
+
+- name: "[iscsi_server] Save targetcli configuration"
+  ansible.builtin.command:
+    cmd: targetcli / saveconfig
+  changed_when: true
+  become: true
+
+- name: "[iscsi_server] Start and enable target.service"
+  ansible.builtin.systemd:
+    name: target.service
+    state: started
+    enabled: true
+  become: true
+
+- name: "[iscsi_server] Verify backstores are activated"
+  ansible.builtin.command:
+    cmd: targetcli /backstores/block ls
+  register: _backstores_final
+  changed_when: false
+  become: true
+
+- name: "[iscsi_server] Fail if any backstore is not activated"
+  ansible.builtin.fail:
+    msg: >
+      One or more backstores are not activated. Loop devices may not be attached.
+      Check: losetup -l | grep iscsilun
+  when: "'deactivated' in _backstores_final.stdout"

@@ -1,0 +1,27 @@
+---
+# roles/iscsi_server/tasks/main.yml
+# Setup a Linux host as an iSCSI target for IBM Fusion Access for SAN.
+#
+# Prerequisites on the host:
+#   - GPFS filesystem mounted at {{ iscsi_backing_mountpoint }}
+#   - targetcli package installable via dnf
+
+- name: Install targetcli
+  ansible.builtin.import_tasks: install.yml
+  tags: iscsi_install
+
+- name: Create backing files (fallocate)
+  ansible.builtin.import_tasks: backing_files.yml
+  tags: iscsi_backing
+
+- name: Configure loop devices and systemd persistence
+  ansible.builtin.import_tasks: loop_devices.yml
+  tags: iscsi_loop
+
+- name: Configure targetcli (backstores, target, LUNs, ACLs)
+  ansible.builtin.import_tasks: targetcli.yml
+  tags: iscsi_targetcli
+
+- name: Configure firewall
+  ansible.builtin.import_tasks: firewall.yml
+  tags: iscsi_firewall

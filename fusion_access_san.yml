@@ -1,0 +1,136 @@
+---
+# ============================================================
+# Fusion Access for SAN — Full Setup Playbook
+# ============================================================
+# This playbook automates the complete Fusion Access for SAN setup:
+#
+#   Play 1 (iscsi_servers)   : Setup the iSCSI target server
+#                              - Install targetcli
+#                              - Allocate LUN backing files (fallocate)
+#                              - Attach loop devices + systemd persistence
+#                              - Configure targetcli (backstores, target, LUNs)
+#                              - Open firewall
+#
+#   Play 2 (openshift_clusters): Configure OpenShift workers as iSCSI initiators
+#                              - Apply MachineConfig (iscsid/iscsi/multipathd)
+#                              - Wait for MachineConfigPool rolling reboot
+#                              - Collect initiator IQNs from workers
+#                              - Push IQNs as fact to the iSCSI server host
+#
+#   Play 3 (iscsi_servers)   : Create ACLs on the iSCSI server
+#                              - Add collected IQNs as targetcli ACLs
+#                              - Save targetcli config
+#
+#   Play 4 (openshift_clusters): iSCSI discovery
+#                              - Run iscsiadm discovery + login on all workers
+#
+# Usage:
+#   ansible-playbook fusion_access_san.yml \
+#     -e ocp_api_url=https://api.<cluster>:6443 \
+#     -e ocp_kubeconfig=~/.kube/config \
+#     -e @secrets.yml
+#
+#   # Only setup the iSCSI server:
+#   ansible-playbook fusion_access_san.yml --tags iscsi_server
+#
+#   # Only apply MachineConfig + collect IQNs + push ACLs:
+#   ansible-playbook fusion_access_san.yml --tags fusion_san_machineconfig,fusion_san_iqns,iscsi_acls
+#
+#   # Only run discovery:
+#   ansible-playbook fusion_access_san.yml --tags fusion_san_discovery
+# ============================================================
+
+# ── Play 1 : iSCSI server setup ───────────────────────────────────────────────
+- name: Setup iSCSI target server
+  hosts: iscsi_servers
+  gather_facts: false
+
+  roles:
+    - role: roles/iscsi_server
+      tags: iscsi_server
+
+# ── Play 2 : OpenShift — MachineConfig + collect IQNs ────────────────────────
+- name: Configure OpenShift workers as iSCSI initiators and collect IQNs
+  hosts: openshift_clusters
+  gather_facts: false
+  connection: local
+
+  pre_tasks:
+    - name: Validate required variables
+      ansible.builtin.assert:
+        that:
+          - ocp_api_url | length > 0
+          - (ocp_username | length > 0 and ocp_password | length > 0)
+            or ocp_kubeconfig | length > 0
+        fail_msg: >
+          Provide either (ocp_username + ocp_password) or ocp_kubeconfig,
+          and ocp_api_url must be set.
+      tags: always
+
+    - name: Authenticate to OpenShift
+      ansible.builtin.import_role:
+        name: roles/auth
+      tags: always
+
+  tasks:
+    - name: Apply worker iSCSI MachineConfig and wait for MCP
+      ansible.builtin.import_role:
+        name: roles/fusion_access_san
+        tasks_from: machineconfig.yml
+      tags: fusion_san_machineconfig
+
+    - name: Collect initiator IQNs from workers
+      ansible.builtin.import_role:
+        name: roles/fusion_access_san
+        tasks_from: collect_iqns.yml
+      tags: fusion_san_iqns
+
+# ── Play 3 : iSCSI server — create ACLs with collected IQNs ──────────────────
+- name: Create iSCSI ACLs on target server
+  hosts: iscsi_servers
+  gather_facts: false
+
+  tasks:
+    - name: "[iscsi_acls] Check existing ACLs"
+      ansible.builtin.command:
+        cmd: "targetcli /iscsi/{{ iscsi_target_iqn }}/tpg1/acls ls"
+      register: _acls_ls
+      changed_when: false
+      become: true
+      tags: iscsi_acls
+
+    - name: "[iscsi_acls] Create ACL for each collected initiator IQN"
+      ansible.builtin.command:
+        cmd: "targetcli /iscsi/{{ iscsi_target_iqn }}/tpg1/acls create {{ item }}"
+      when: item not in _acls_ls.stdout
+      become: true
+      loop: "{{ iscsi_initiator_iqns }}"
+      loop_control:
+        label: "{{ item }}"
+      tags: iscsi_acls
+
+    - name: "[iscsi_acls] Save targetcli configuration"
+      ansible.builtin.command:
+        cmd: targetcli / saveconfig
+      changed_when: true
+      become: true
+      tags: iscsi_acls
+
+# ── Play 4 : OpenShift — iSCSI discovery on workers ──────────────────────────
+- name: Run iSCSI discovery on OpenShift workers
+  hosts: openshift_clusters
+  gather_facts: false
+  connection: local
+
+  pre_tasks:
+    - name: Authenticate to OpenShift
+      ansible.builtin.import_role:
+        name: roles/auth
+      tags: always
+
+  tasks:
+    - name: Run iSCSI discovery and login on workers
+      ansible.builtin.import_role:
+        name: roles/fusion_access_san
+        tasks_from: discovery.yml
+      tags: fusion_san_discovery

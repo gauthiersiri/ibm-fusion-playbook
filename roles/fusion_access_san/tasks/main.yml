@@ -1,0 +1,21 @@
+---
+# roles/fusion_access_san/tasks/main.yml
+# Configure OpenShift workers as iSCSI initiators for Fusion Access for SAN.
+#
+# Steps:
+#   1. Apply MachineConfig to enable iscsid/iscsi/multipathd on workers
+#   2. Wait for MachineConfigPool to finish rolling reboot
+#   3. Collect initiator IQNs from workers
+#   4. Print targetcli ACL commands to add on the iSCSI server
+
+- name: Apply worker iSCSI MachineConfig
+  ansible.builtin.import_tasks: machineconfig.yml
+  tags: fusion_san_machineconfig
+
+- name: Collect initiator IQNs from workers
+  ansible.builtin.import_tasks: collect_iqns.yml
+  tags: fusion_san_iqns
+
+- name: Run iSCSI discovery on workers
+  ansible.builtin.import_tasks: discovery.yml
+  tags: fusion_san_discovery

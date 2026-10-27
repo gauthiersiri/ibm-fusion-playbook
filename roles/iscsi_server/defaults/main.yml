@@ -1,0 +1,32 @@
+---
+# roles/iscsi_server/defaults/main.yml
+
+# Target IQN
+iscsi_target_iqn: "iqn.2022-06.com.scale.scalenode1:tgt0"
+
+# LUNs — list of dicts: { name, path, size, loop_device }
+# path must be on a pre-mounted filesystem (e.g. GPFS)
+iscsi_luns:
+  - name: iscsilun0
+    path: /scale/fs1/iscsilun0
+    size: 200G
+    loop_device: /dev/loop10
+  - name: iscsilun1
+    path: /scale/fs1/iscsilun1
+    size: 200G
+    loop_device: /dev/loop11
+  - name: iscsilun2
+    path: /scale/fs1/iscsilun2
+    size: 200G
+    loop_device: /dev/loop12
+
+# Filesystem mountpoint that must be available before losetup runs
+iscsi_backing_mountpoint: /scale/fs1
+
+# iSCSI portal address
+iscsi_portal_ip: "0.0.0.0"
+iscsi_portal_port: 3260
+
+# ACLs — list of initiator IQNs allowed to connect
+# Populate via scripts/iscsi-acl-setup.sh or set explicitly
+iscsi_initiator_iqns: []

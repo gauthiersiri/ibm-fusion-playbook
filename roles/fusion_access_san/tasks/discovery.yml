@@ -1,0 +1,34 @@
+---
+# roles/fusion_access_san/tasks/discovery.yml
+# Trigger iSCSI discovery and login on all worker nodes.
+
+- name: "[fusion_san] Run iSCSI discovery and login on each worker"
+  ansible.builtin.command:
+    argv:
+      - oc
+      - debug
+      - "node/{{ item.metadata.name }}"
+      - "--"
+      - chroot
+      - /host
+      - iscsiadm
+      - -m
+      - discovery
+      - -t
+      - sendtargets
+      - -p
+      - "{{ fusion_san_iscsi_server_ip }}:{{ fusion_san_iscsi_server_port }}"
+      - -l
+  register: _discovery_results
+  failed_when: false
+  changed_when: false
+  loop: "{{ _worker_nodes.resources }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+
+- name: "[fusion_san] Display discovery results"
+  ansible.builtin.debug:
+    msg: "{{ item.item.metadata.name }}: {{ 'OK' if item.rc == 0 else 'FAILED — ' + item.stderr }}"
+  loop: "{{ _discovery_results.results }}"
+  loop_control:
+    label: "{{ item.item.metadata.name }}"

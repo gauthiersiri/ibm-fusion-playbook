@@ -1,0 +1,29 @@
+---
+# roles/iscsi_server/tasks/backing_files.yml
+# Allocate backing files for iSCSI LUNs using fallocate.
+# Files are created on the GPFS filesystem — must already be mounted.
+
+- name: "[iscsi_server] Verify backing mountpoint is available"
+  ansible.builtin.stat:
+    path: "{{ iscsi_backing_mountpoint }}"
+  register: _backing_stat
+
+- name: "[iscsi_server] Fail if backing mountpoint does not exist"
+  ansible.builtin.fail:
+    msg: >
+      Backing mountpoint '{{ iscsi_backing_mountpoint }}' not found.
+      Ensure the GPFS filesystem is mounted before running this role.
+  when: not _backing_stat.stat.exists or not _backing_stat.stat.isdir
+
+- name: "[iscsi_server] Allocate LUN backing files with fallocate"
+  ansible.builtin.command:
+    argv:
+      - fallocate
+      - -l
+      - "{{ item.size }}"
+      - "{{ item.path }}"
+    creates: "{{ item.path }}"
+  become: true
+  loop: "{{ iscsi_luns }}"
+  loop_control:
+    label: "{{ item.name }} → {{ item.path }} ({{ item.size }})"

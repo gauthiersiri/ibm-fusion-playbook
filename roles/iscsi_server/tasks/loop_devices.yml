@@ -1,0 +1,117 @@
+---
+# roles/iscsi_server/tasks/loop_devices.yml
+# Attach loop devices to backing files and ensure they survive reboots.
+#
+# Strategy: rc.local + systemd override (validated in lab)
+#   1. wait-gpfs-mount.service  — polls until iscsi_backing_mountpoint is mounted
+#   2. rc-local.service         — runs losetup after the mountpoint is ready
+#   3. target.service override  — waits for rc-local before restoring targetcli config
+
+# ── 1. wait-gpfs-mount.service ────────────────────────────────────────────────
+
+- name: "[iscsi_server] Deploy wait-gpfs-mount.service"
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/wait-gpfs-mount.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Wait for {{ iscsi_backing_mountpoint }} to be mounted (GPFS)
+      After=gpfs.service
+      Wants=gpfs.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/bin/bash -c 'until mountpoint -q {{ iscsi_backing_mountpoint }}; do sleep 2; done'
+      TimeoutStartSec=300
+
+      [Install]
+      WantedBy=multi-user.target
+  become: true
+  notify: reload systemd
+
+- name: "[iscsi_server] Enable wait-gpfs-mount.service"
+  ansible.builtin.systemd:
+    name: wait-gpfs-mount.service
+    enabled: true
+    daemon_reload: false
+  become: true
+
+# ── 2. rc.local ───────────────────────────────────────────────────────────────
+
+- name: "[iscsi_server] Enable rc-local"
+  ansible.builtin.systemd:
+    name: rc-local
+    enabled: true
+  become: true
+
+- name: "[iscsi_server] Write /etc/rc.d/rc.local with losetup commands"
+  ansible.builtin.copy:
+    dest: /etc/rc.d/rc.local
+    mode: "0755"
+    content: |
+      #!/bin/bash
+      # Managed by Ansible — role iscsi_server
+      {% for lun in iscsi_luns %}
+      losetup {{ lun.loop_device }} {{ lun.path }}
+      {% endfor %}
+  become: true
+
+- name: "[iscsi_server] Ensure rc-local.service.d directory exists"
+  ansible.builtin.file:
+    path: /etc/systemd/system/rc-local.service.d
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: "[iscsi_server] Deploy rc-local.service.d/wait-gpfs.conf"
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/rc-local.service.d/wait-gpfs.conf
+    mode: "0644"
+    content: |
+      [Unit]
+      After=wait-gpfs-mount.service
+      Requires=wait-gpfs-mount.service
+  become: true
+  notify: reload systemd
+
+# ── 3. target.service override ────────────────────────────────────────────────
+
+- name: "[iscsi_server] Ensure target.service.d directory exists"
+  ansible.builtin.file:
+    path: /etc/systemd/system/target.service.d
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: "[iscsi_server] Deploy target.service.d/wait-loops.conf"
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/target.service.d/wait-loops.conf
+    mode: "0644"
+    content: |
+      [Unit]
+      After=wait-gpfs-mount.service rc-local.service
+      Requires=wait-gpfs-mount.service
+  become: true
+  notify: reload systemd
+
+# ── 4. Attach loop devices now (for this run, without rebooting) ──────────────
+
+- name: "[iscsi_server] Check if loop devices are already attached"
+  ansible.builtin.command:
+    cmd: "losetup {{ item.loop_device }}"
+  register: _losetup_check
+  failed_when: false
+  changed_when: false
+  loop: "{{ iscsi_luns }}"
+  loop_control:
+    label: "{{ item.loop_device }}"
+
+- name: "[iscsi_server] Attach loop devices (if not already attached)"
+  ansible.builtin.command:
+    cmd: "losetup {{ item.item.loop_device }} {{ item.item.path }}"
+  when: item.rc != 0
+  become: true
+  loop: "{{ _losetup_check.results }}"
+  loop_control:
+    label: "{{ item.item.loop_device }}"

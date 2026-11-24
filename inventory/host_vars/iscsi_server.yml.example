@@ -10,13 +10,13 @@
 # SSH connection — direct SSH on non-standard port with dedicated key
 # ============================================================
 # The iSCSI server is exposed on a non-default SSH port with a specific key.
-# Internal IP : 10.10.10.202
-# SSH example : ssh itzuser@api.<cluster>.techzone.ibm.com -p <port> -i ~/.ssh/<keyfile>
+# Internal IP : <iscsi-server-internal-ip>
+# SSH example : ssh <ssh-user>@api.<cluster>.techzone.ibm.com -p <port> -i ~/.ssh/<keyfile>
 
-ansible_host: "api.itz-nqdvnv.hub04-lb.techzone.ibm.com"
-ansible_port: 10023
-ansible_user: "itzuser"
-ansible_ssh_private_key_file: "~/.ssh/bastion-tz-2"   # private key (not .pub)
+ansible_host: "api.<cluster>.<domain>"
+ansible_port: 22   # non-default SSH port, e.g. 10023
+ansible_user: "<ssh-user>"
+ansible_ssh_private_key_file: "~/.ssh/<keyfile>"   # private key (not .pub)
 ansible_become: true
 ansible_become_method: sudo
 

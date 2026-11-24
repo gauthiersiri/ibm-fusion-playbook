@@ -104,6 +104,8 @@ ansible-playbook site.yml --tags prerequisites
 
 It prepares the OpenShift workers and an external **iSCSI target server** so that Fusion Access for SAN can use the LUNs.
 
+**Why Data Foundation (FDF) is required:** Fusion Access for SAN needs a container image registry. The simplest option is the OpenShift internal registry, which needs persistent storage. FDF provides it (CephFS volume), so enabling `deploy_fusion_access_san` also enables FDF, and the playbook backs the internal registry with a CephFS volume (`fdf_configure_registry: true` by default, size set by `fdf_registry_pvc_size`, `100Gi` by default).
+
 1. Prepare the iSCSI server settings:
    ```bash
    cp inventory/host_vars/iscsi_server.yml.example inventory/host_vars/iscsi_server.yml

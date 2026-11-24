@@ -1,0 +1,47 @@
+---
+# roles/mce_klusterlet_fix/tasks/vap.yml
+#
+# Apply two ValidatingAdmissionPolicies to prevent hub01 from re-importing
+# this cluster (i.e. overwriting the local klusterlet again).
+#
+# VAP 1 — block CREATE/UPDATE on Klusterlet when spec.clusterName != "local-cluster"
+# VAP 2 — block CREATE/UPDATE on Secret bootstrap-hub-kubeconfig when server != local hub
+#
+# Each template is a multi-document YAML (VAP + Binding) — looped with from_yaml_all.
+#
+# KNOWN CONSTRAINTS (validated in production):
+#   - object is null in CEL on DELETE — only cover CREATE/UPDATE
+#   - bootstrap-secret VAP must exempt system:cluster-admins AND cluster-admins
+#     in addition to system:serviceaccount:open-cluster-management
+#   - klusterlet VAP filters on spec.clusterName, not on user identity
+
+- name: "[klusterlet-fix/vap] Apply VAP + Binding — block hub01 klusterlet hijack"
+  kubernetes.core.k8s:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    state: present
+    apply: true
+    definition: "{{ item }}"
+  loop: "{{ lookup('template', 'vap_klusterlet.j2') | from_yaml_all | list }}"
+  when: item is not none
+
+- name: "[klusterlet-fix/vap] Apply VAP + Binding — block hub01 bootstrap-secret overwrite"
+  kubernetes.core.k8s:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    state: present
+    apply: true
+    definition: "{{ item }}"
+  loop: "{{ lookup('template', 'vap_bootstrap_secret.j2') | from_yaml_all | list }}"
+  when: item is not none
+
+- name: "[klusterlet-fix/vap] VAPs applied"
+  ansible.builtin.debug:
+    msg:
+      - "ValidatingAdmissionPolicies applied:"
+      - "  - block-hub-klusterlet-hijack        (Klusterlet spec.clusterName guard)"
+      - "  - block-hub-bootstrap-secret-overwrite (bootstrap-hub-kubeconfig guard)"

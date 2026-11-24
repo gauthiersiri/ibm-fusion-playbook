@@ -1,0 +1,168 @@
+---
+# roles/mce_klusterlet_fix/tasks/detect.yml
+#
+# Guards and conflict detection. Sets two facts used by subsequent tasks:
+#
+#   _mce_klusterlet_guards_passed : true when MCE is installed AND TechZone cluster
+#   _mce_klusterlet_conflict      : true when a hub conflict is detected
+#
+# A hub conflict is detected when ALL of:
+#   - klusterlet exists in open-cluster-management-agent
+#   - klusterlet.spec.clusterName != "local-cluster"  (hijacked by hub01)
+#   - bootstrap-hub-kubeconfig server != mce_local_hub_server (points to hub01)
+
+# ------------------------------------------------------------------ #
+# Guard 1 — TechZone cluster                                          #
+# ------------------------------------------------------------------ #
+- name: "[klusterlet-fix/detect] Check TechZone guard"
+  ansible.builtin.set_fact:
+    _mce_tz_guard: >-
+      {{ 'techzone.ibm.com' in ocp_api_url }}
+
+- name: "[klusterlet-fix/detect] Skip — not a TechZone cluster"
+  ansible.builtin.debug:
+    msg: >-
+      mce_klusterlet_fix skipped: ocp_api_url '{{ ocp_api_url }}'
+      does not contain 'techzone.ibm.com'.
+  when:
+    - mce_klusterlet_fix_require_techzone | bool
+    - not _mce_tz_guard | bool
+
+# ------------------------------------------------------------------ #
+# Guard 2 — MCE installed and Available                               #
+# ------------------------------------------------------------------ #
+- name: "[klusterlet-fix/detect] Check if MultiClusterEngine CR exists"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: multicluster.openshift.io/v1
+    kind: MultiClusterEngine
+    name: "{{ mce_instance_name }}"
+  register: _mce_cr
+  when:
+    - not mce_klusterlet_fix_require_techzone | bool or _mce_tz_guard | bool
+
+- name: "[klusterlet-fix/detect] Evaluate MCE guard"
+  ansible.builtin.set_fact:
+    # Accept both Available and Progressing:
+    # MCE can be Progressing precisely because local-cluster is Unknown (the conflict
+    # we are fixing). Blocking on Available would prevent the fix from ever running.
+    _mce_installed_guard: >-
+      {{
+        _mce_cr.resources | default([]) | length > 0
+        and (_mce_cr.resources[0].status | default({})).phase | default('')
+            in ['Available', 'Progressing']
+      }}
+  when:
+    - not mce_klusterlet_fix_require_techzone | bool or _mce_tz_guard | bool
+
+- name: "[klusterlet-fix/detect] Skip — MCE not installed or not Available"
+  ansible.builtin.debug:
+    msg: >-
+      mce_klusterlet_fix skipped: MultiClusterEngine '{{ mce_instance_name }}'
+      not found or not Available.
+  when:
+    - not mce_klusterlet_fix_require_techzone | bool or _mce_tz_guard | bool
+    - mce_klusterlet_fix_require_mce | bool
+    - not _mce_installed_guard | default(false) | bool
+
+# ------------------------------------------------------------------ #
+# Set _mce_klusterlet_guards_passed                                    #
+# ------------------------------------------------------------------ #
+- name: "[klusterlet-fix/detect] Set guards_passed fact"
+  ansible.builtin.set_fact:
+    _mce_klusterlet_guards_passed: >-
+      {{
+        (not mce_klusterlet_fix_require_techzone | bool or _mce_tz_guard | bool)
+        and
+        (not mce_klusterlet_fix_require_mce | bool or _mce_installed_guard | default(false) | bool)
+      }}
+
+- name: "[klusterlet-fix/detect] Guards not passed — skipping role"
+  ansible.builtin.debug:
+    msg: "mce_klusterlet_fix: guards not passed, all subsequent tasks will be skipped."
+  when: not _mce_klusterlet_guards_passed | bool
+
+# ------------------------------------------------------------------ #
+# Conflict detection — only when guards passed                        #
+# ------------------------------------------------------------------ #
+- name: "[klusterlet-fix/detect] Get klusterlet resource"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: operator.open-cluster-management.io/v1
+    kind: Klusterlet
+    name: klusterlet
+  register: _klusterlet_cr
+  when: _mce_klusterlet_guards_passed | bool
+
+- name: "[klusterlet-fix/detect] Get bootstrap-hub-kubeconfig secret"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: v1
+    kind: Secret
+    name: bootstrap-hub-kubeconfig
+    namespace: "{{ ocm_agent_namespace }}"
+  register: _bootstrap_secret
+  when: _mce_klusterlet_guards_passed | bool
+  no_log: true
+
+- name: "[klusterlet-fix/detect] Decode bootstrap-hub-kubeconfig server"
+  ansible.builtin.set_fact:
+    _bootstrap_hub_server: >-
+      {{
+        (
+          _bootstrap_secret.resources[0].data['kubeconfig'] | default('')
+          | b64decode | from_yaml
+        ).clusters[0].cluster.server | default('')
+        if _bootstrap_secret.resources | default([]) | length > 0
+        else ''
+      }}
+  when: _mce_klusterlet_guards_passed | bool
+  no_log: true
+
+- name: "[klusterlet-fix/detect] Evaluate hub conflict"
+  ansible.builtin.set_fact:
+    _mce_klusterlet_conflict: >-
+      {{
+        _klusterlet_cr.resources | default([]) | length > 0
+        and _klusterlet_cr.resources[0].spec.clusterName | default('local-cluster') != 'local-cluster'
+        and _bootstrap_hub_server | default('') != mce_local_hub_server
+      }}
+    _mce_hub_cluster_name: >-
+      {{
+        _klusterlet_cr.resources[0].spec.clusterName | default('')
+        if _klusterlet_cr.resources | default([]) | length > 0
+        else ''
+      }}
+  when: _mce_klusterlet_guards_passed | bool
+
+- name: "[klusterlet-fix/detect] No conflict — local-cluster already self-managed"
+  ansible.builtin.debug:
+    msg: >-
+      No hub conflict detected:
+      klusterlet.spec.clusterName='{{ _klusterlet_cr.resources[0].spec.clusterName | default('N/A') }}'
+      bootstrap server='{{ _bootstrap_hub_server | default('N/A') }}'.
+      Nothing to fix.
+  when:
+    - _mce_klusterlet_guards_passed | bool
+    - not _mce_klusterlet_conflict | default(false) | bool
+
+- name: "[klusterlet-fix/detect] Conflict detected — will fix"
+  ansible.builtin.debug:
+    msg:
+      - "Hub conflict detected:"
+      - "  klusterlet.spec.clusterName : {{ _mce_hub_cluster_name }}"
+      - "  bootstrap server            : {{ _bootstrap_hub_server | default('N/A') }}"
+      - "  expected server             : {{ mce_local_hub_server }}"
+      - "  → will delete klusterlet and reimport local-cluster"
+  when:
+    - _mce_klusterlet_guards_passed | bool
+    - _mce_klusterlet_conflict | default(false) | bool

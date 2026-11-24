@@ -1,0 +1,119 @@
+---
+# roles/mce_klusterlet_fix/tasks/verify.yml
+#
+# Confirm that local-cluster and critical addons have returned to Available
+# after reimport.
+#
+# Verification order:
+#   1. local-cluster ManagedCluster Available=True
+#   2. klusterlet.spec.clusterName == "local-cluster"
+#   3. hypershift-addon Available=True (critical — blocks HCP cluster creation)
+#   4. Debug summary of all ManagedClusterAddOns
+
+# ------------------------------------------------------------------ #
+# 1. local-cluster Available=True                                     #
+# ------------------------------------------------------------------ #
+- name: "[klusterlet-fix/verify] Wait for local-cluster to be Available"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: cluster.open-cluster-management.io/v1
+    kind: ManagedCluster
+    name: local-cluster
+  register: _local_cluster_status
+  until: >-
+    _local_cluster_status.resources | length > 0
+    and (
+      _local_cluster_status.resources[0].status.conditions | default([])
+      | selectattr('type', 'equalto', 'ManagedClusterConditionAvailable')
+      | selectattr('status', 'equalto', 'True')
+      | list | length > 0
+    )
+  retries: "{{ (local_cluster_available_wait_seconds / local_cluster_available_poll_seconds) | int }}"
+  delay: "{{ local_cluster_available_poll_seconds }}"
+
+# ------------------------------------------------------------------ #
+# 2. klusterlet clusterName                                           #
+# ------------------------------------------------------------------ #
+- name: "[klusterlet-fix/verify] Check klusterlet clusterName is now local-cluster"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: operator.open-cluster-management.io/v1
+    kind: Klusterlet
+    name: klusterlet
+  register: _klusterlet_verify
+
+- name: "[klusterlet-fix/verify] Fail if klusterlet still points to external hub"
+  ansible.builtin.fail:
+    msg: >-
+      klusterlet.spec.clusterName is '{{ _klusterlet_verify.resources[0].spec.clusterName }}'
+      instead of 'local-cluster'. Reimport may not have completed correctly.
+  when:
+    - _klusterlet_verify.resources | length > 0
+    - _klusterlet_verify.resources[0].spec.clusterName != 'local-cluster'
+
+# ------------------------------------------------------------------ #
+# 3. hypershift-addon Available=True                                  #
+# ------------------------------------------------------------------ #
+- name: "[klusterlet-fix/verify] Wait for hypershift-addon to be Available"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: addon.open-cluster-management.io/v1alpha1
+    kind: ManagedClusterAddOn
+    name: hypershift-addon
+    namespace: local-cluster
+  register: _hypershift_addon_status
+  until: >-
+    _hypershift_addon_status.resources | length > 0
+    and (
+      _hypershift_addon_status.resources[0].status.conditions | default([])
+      | selectattr('type', 'equalto', 'Available')
+      | selectattr('status', 'equalto', 'True')
+      | list | length > 0
+    )
+  retries: "{{ (hypershift_addon_wait_seconds / hypershift_addon_poll_seconds) | int }}"
+  delay: "{{ hypershift_addon_poll_seconds }}"
+
+# ------------------------------------------------------------------ #
+# 4. Summary of all addons                                            #
+# ------------------------------------------------------------------ #
+- name: "[klusterlet-fix/verify] Get all ManagedClusterAddOns on local-cluster"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: addon.open-cluster-management.io/v1alpha1
+    kind: ManagedClusterAddOn
+    namespace: local-cluster
+  register: _all_addons
+
+- name: "[klusterlet-fix/verify] Addon status — {{ item.metadata.name }}"
+  ansible.builtin.debug:
+    msg: >-
+      {{ item.metadata.name }} = {{
+        item.status.conditions | default([])
+        | selectattr('type', 'equalto', 'Available')
+        | map(attribute='status') | first | default('?')
+      }}
+      ({{ item.status.conditions | default([])
+        | selectattr('type', 'equalto', 'Available')
+        | map(attribute='reason') | first | default('no condition') }})
+  loop: "{{ _all_addons.resources | default([]) }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+
+- name: "[klusterlet-fix/verify] Success"
+  ansible.builtin.debug:
+    msg:
+      - "✔ local-cluster    Available=True"
+      - "✔ klusterlet       clusterName={{ _klusterlet_verify.resources[0].spec.clusterName | default('N/A') }}"
+      - "✔ hypershift-addon Available=True"

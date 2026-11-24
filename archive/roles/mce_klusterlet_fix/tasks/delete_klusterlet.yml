@@ -1,0 +1,97 @@
+---
+# roles/mce_klusterlet_fix/tasks/delete_klusterlet.yml
+#
+# Delete the klusterlet owned by hub01, then wait for the
+# open-cluster-management-agent namespace to be empty.
+#
+# hub01's work-agent handles the finalizer cleanup automatically once it
+# processes the deletion — do NOT patch the finalizer preemptively.
+# Only force-remove the finalizer if the namespace is still not empty
+# after the wait timeout (fallback block).
+
+- name: "[klusterlet-fix/delete] Delete klusterlet resource"
+  kubernetes.core.k8s:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: operator.open-cluster-management.io/v1
+    kind: Klusterlet
+    name: klusterlet
+    state: absent
+
+# Wait for the namespace itself to be fully gone (not just Pods).
+# The namespace stays in Terminating for a few seconds after pods are deleted.
+# Applying import.yaml while the namespace is Terminating returns 404 Not Found.
+- name: "[klusterlet-fix/delete] Wait for open-cluster-management-agent namespace to be fully deleted"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: v1
+    kind: Namespace
+    name: "{{ ocm_agent_namespace }}"
+  register: _ocm_agent_ns
+  until: _ocm_agent_ns.resources | length == 0
+  retries: "{{ (klusterlet_delete_wait_seconds / klusterlet_delete_poll_seconds) | int }}"
+  delay: "{{ klusterlet_delete_poll_seconds }}"
+
+# ---- Fallback: force-remove finalizer if namespace still not empty ----
+- name: "[klusterlet-fix/delete] Check klusterlet still exists after wait"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: operator.open-cluster-management.io/v1
+    kind: Klusterlet
+    name: klusterlet
+  register: _klusterlet_lingering
+
+- name: "[klusterlet-fix/delete] Force-remove finalizer (fallback — hub01 did not clean up)"
+  kubernetes.core.k8s:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: operator.open-cluster-management.io/v1
+    kind: Klusterlet
+    name: klusterlet
+    definition:
+      metadata:
+        finalizers: []
+    merge_type: merge
+  when: _klusterlet_lingering.resources | length > 0
+  register: _finalizer_patch
+
+- name: "[klusterlet-fix/delete] Wait for klusterlet to be fully gone (post-finalizer patch)"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: operator.open-cluster-management.io/v1
+    kind: Klusterlet
+    name: klusterlet
+  register: _klusterlet_gone
+  until: _klusterlet_gone.resources | length == 0
+  retries: "{{ (klusterlet_delete_wait_seconds / klusterlet_delete_poll_seconds) | int }}"
+  delay: "{{ klusterlet_delete_poll_seconds }}"
+  when: _klusterlet_lingering.resources | length > 0
+
+- name: "[klusterlet-fix/delete] Delete residual hub-kubeconfig-secret if present"
+  kubernetes.core.k8s:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: v1
+    kind: Secret
+    name: hub-kubeconfig-secret
+    namespace: "{{ ocm_agent_namespace }}"
+    state: absent
+
+- name: "[klusterlet-fix/delete] Klusterlet deleted successfully"
+  ansible.builtin.debug:
+    msg: "Klusterlet (was clusterName={{ _mce_hub_cluster_name }}) deleted. Namespace {{ ocm_agent_namespace }} fully removed."

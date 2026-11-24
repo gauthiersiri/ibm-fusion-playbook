@@ -1,0 +1,36 @@
+---
+# ValidatingAdmissionPolicy — block hub01 from overwriting the local klusterlet
+# Blocks CREATE/UPDATE on Klusterlet when spec.clusterName != "local-cluster"
+#
+# NOTE: object is null in CEL on DELETE — only CREATE/UPDATE are covered.
+# NOTE: filtering on clusterName (not user identity) — hub01 cert groups
+#       are not predictable from the local cluster side.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: block-hub-klusterlet-hijack
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups:   ["operator.open-cluster-management.io"]
+        apiVersions: ["*"]
+        resources:   ["klusterlets"]
+        operations:  ["CREATE", "UPDATE"]
+  validations:
+    - expression: >-
+        object.spec.clusterName == "local-cluster"
+      message: >-
+        Klusterlet spec.clusterName must be "local-cluster".
+        This cluster is managed by its own MCE — external hub imports are blocked.
+      reason: Forbidden
+---
+# ValidatingAdmissionPolicyBinding — apply the klusterlet VAP cluster-wide
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: block-hub-klusterlet-hijack-binding
+spec:
+  policyName: block-hub-klusterlet-hijack
+  validationActions: ["Deny"]
+  matchResources: {}

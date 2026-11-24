@@ -1,96 +1,144 @@
 # IBM Storage Fusion — Ansible Playbook
 
-Modular and idempotent Ansible playbook to deploy **IBM Storage Fusion**, **Fusion Data Foundation (FDF)**, **MetalLB**, **OpenShift Virtualization**, and **MultiCluster Engine (MCE)** on OpenShift.
+Ansible playbook to install **IBM Storage Fusion** on an OpenShift cluster, with optional add-ons: Fusion Data Foundation (FDF), Backup & Restore, MetalLB, OpenShift Virtualization, MultiCluster Engine (MCE) and Fusion Access for SAN (iSCSI).
+
+It is idempotent: you can run it again at any time, existing resources are skipped.
 
 ---
 
-## 🚀 Quick Start
+## 🚀 Quick start
 
-### 1. Requirements & Setup
+### 1. Prerequisites
+
+- Ansible 2.14+ and the `oc` CLI available in your `PATH`
+- Access to the target OpenShift cluster (admin rights)
+- An IBM entitlement key: <https://myibm.ibm.com/products-services/containerlibrary>
+
 ```bash
-source ~/ansible-venv/bin/activate
 ansible-galaxy collection install -r requirements.yml
 ```
 
-### 2. Configuration
-Copy the sample file and set your cluster credentials:
+### 2. Configure your cluster
+
 ```bash
 cp inventory/host_vars/ocp_cluster.yml.example inventory/host_vars/ocp_cluster.yml
 ```
 
+Edit `inventory/host_vars/ocp_cluster.yml` (this file is gitignored):
+
+| Variable | What to put |
+|---|---|
+| `ocp_api_url` | `https://api.<cluster>.<domain>:6443` |
+| `ocp_username` / `ocp_password` | Cluster admin login **or** |
+| `ocp_kubeconfig` | Path to a kubeconfig file (use one of the two, not both) |
+| `ocp_entitlement_key` | Your IBM entitlement key |
+
+> Do not want secrets in a file? Pass them on the command line instead (`-e ocp_password=...`) or keep them in a `secrets.yml` file (gitignored) and add `-e @secrets.yml`.
+
 ### 3. Run
+
 ```bash
-ansible-playbook site.yml -i inventory/hosts.yml
+ansible-playbook site.yml
 ```
+
+By default this installs the prerequisites, the Fusion operator and Fusion Data Foundation.
+
+> The first run updates the cluster global pull secret, which makes OpenShift restart its nodes one by one. This is expected.
 
 ---
 
-## 🎛️ Component Selection
+## 🎛️ Choose what to install
 
-Enable or disable components in `inventory/host_vars/ocp_cluster.yml` or via CLI extra vars (`-e`):
+Set these flags in `ocp_cluster.yml` or on the command line with `-e`:
 
-| Flag | Default | Description |
+| Flag | Default | Installs |
 |---|---|---|
-| `deploy_prerequisites` | `true` | Global pull secret (`cp.icr.io`) + IBM CatalogSource |
-| `deploy_fusion_operator` | `true` | Fusion Operator (`isf-operator`) + License |
-| `deploy_fusion_data_foundation` | `true` | Fusion Data Foundation (Ceph / Local Storage) |
-| `deploy_metallb` | `false` | MetalLB (*auto-enabled in provider mode or with OpenShift Virtualization*) |
-| `deploy_hcp_lvm_config` | `false` | LVM ConfigMap for HCP (*auto-enabled when MCE is enabled*) |
-| `deploy_fusion_backup` | `false` | Fusion Backup & Restore + MinIO mirror |
-| `deploy_openshift_virtualization` | `false` | OpenShift Virtualization (CNV / KubeVirt) |
-| `deploy_multicluster_engine` | `false` | MultiCluster Engine (MCE / Hosted Control Planes) |
+| `deploy_prerequisites` | `true` | Pull secret (`cp.icr.io`) and IBM catalog |
+| `deploy_fusion_operator` | `true` | Fusion operator and license |
+| `deploy_fusion_data_foundation` | `true` | Fusion Data Foundation (Ceph storage) |
+| `deploy_fusion_backup` | `false` | Backup & Restore |
+| `deploy_metallb` | `false` | MetalLB load balancer |
+| `deploy_openshift_virtualization` | `false` | OpenShift Virtualization (KubeVirt) |
+| `deploy_multicluster_engine` | `false` | MultiCluster Engine (Hosted Control Planes) |
+| `deploy_hcp_lvm_config` | `false` | LVM config for Hosted Control Planes |
+| `deploy_kmm` | `false` | Kernel Module Management operator |
+| `deploy_fusion_access_san` | `false` | Fusion Access for SAN (iSCSI), see below |
 
----
+**You do not need to enable dependencies yourself.** The playbook turns on what a component needs:
 
-## 🔗 Automated Dependencies
-
-The playbook enforces strict deployment ordering and dependencies:
-1. **MetalLB** is auto-deployed when `fdf_deployment_mode: provider` or `deploy_openshift_virtualization: true`.
-2. **`hcp_lvm_config`** runs **before** Data Foundation whenever `deploy_multicluster_engine: true`.
-3. **Backup & Restore** runs **after** Data Foundation.
-4. **MCE** provisions KubeVirt credentials automatically if virtualization is present.
-
----
-
-## 💡 Usage Examples
-
-```bash
-# 1. Full deployment (as configured in host_vars)
-ansible-playbook site.yml -i inventory/hosts.yml
-
-# 2. Minimal base only (skip Data Foundation, Backup, Virtualization, MCE)
-ansible-playbook site.yml -i inventory/hosts.yml \
-  -e deploy_fusion_data_foundation=false
-
-# 3. FDF in Provider mode (automatically deploys MetalLB)
-ansible-playbook site.yml -i inventory/hosts.yml \
-  -e fdf_deployment_mode=provider
-
-# 4. Virtualization & MultiCluster Engine stack
-ansible-playbook site.yml -i inventory/hosts.yml \
-  -e deploy_openshift_virtualization=true \
-  -e deploy_multicluster_engine=true
+```text
+fusion_backup ────────────┐
+openshift_virtualization ─┼─► fusion_data_foundation ─► fusion_operator ─► prerequisites
+fusion_access_san ────────┘          (+ kmm for fusion_access_san)
+multicluster_engine ─► openshift_virtualization + hcp_lvm_config
+openshift_virtualization, FDF in provider mode ─► metallb
 ```
 
 ---
 
-## 📁 Project Structure
+## 💡 Examples
+
+```bash
+# Default install (prerequisites + Fusion operator + Data Foundation)
+ansible-playbook site.yml
+
+# Operator only, without Data Foundation
+ansible-playbook site.yml -e deploy_fusion_data_foundation=false
+
+# Add Backup & Restore
+ansible-playbook site.yml -e deploy_fusion_backup=true
+
+# Virtualization + MultiCluster Engine
+ansible-playbook site.yml -e deploy_openshift_virtualization=true -e deploy_multicluster_engine=true
+
+# Run only one part (tags): prerequisites, fusion_operator, fusion_data_foundation,
+# fusion_backup, metallb, kmm, fusion_access_san ...
+ansible-playbook site.yml --tags prerequisites
+```
+
+---
+
+## 🗄️ Fusion Access for SAN (optional)
+
+Connects the OpenShift workers to an external **iSCSI target server**.
+
+1. Prepare the iSCSI server settings:
+   ```bash
+   cp inventory/host_vars/iscsi_server.yml.example inventory/host_vars/iscsi_server.yml
+   ```
+   Fill in the SSH access and the LUN sizes. The server must be listed in the `iscsi_servers` group of `inventory/hosts.yml` (already the case by default).
+2. In `ocp_cluster.yml`, set `fusion_san_iscsi_server_ip` (see the commented section at the end of the example file).
+3. Run:
+   ```bash
+   ansible-playbook site.yml -e deploy_fusion_access_san=true
+   ```
+
+The playbook then configures the workers, creates the iSCSI target and its ACLs, and logs the workers in. Workers reboot during this step (up to 40 minutes).
+
+---
+
+## 📁 Project layout
 
 ```text
 .
-├── site.yml                             # Main playbook orchestrating roles
-├── group_vars/openshift_clusters.yml    # Global defaults
+├── site.yml                    # Main playbook (run this)
+├── group_vars/                 # Default values
 ├── inventory/
-│   ├── hosts.yml                        # Inventory
-│   └── host_vars/ocp_cluster.yml        # Target cluster variables (gitignored)
-└── roles/
-    ├── auth/                            # OpenShift authentication (_k8s_auth)
-    ├── prerequisites/                   # Global pull secret & IBM CatalogSource
-    ├── fusion_operator/                 # Fusion Operator & License
-    ├── metallb/                         # MetalLB (Operator + Pool + L2Adv)
-    ├── hcp_lvm_config/                  # LVM ConfigMap for Hosted Control Planes
-    ├── fusion_data_foundation/          # FDF / Ceph (Local or Provider mode)
-    ├── fusion_backup/                   # Backup & Restore + MinIO mirror
-    ├── openshift_virtualization/        # OpenShift Virtualization (CNV)
-    └── multicluster_engine/             # MultiCluster Engine (MCE)
+│   ├── hosts.yml               # Inventory (OpenShift cluster + iSCSI server)
+│   └── host_vars/              # Your settings (copy the .example files, gitignored)
+├── roles/
+│   ├── auth/                   # Login to OpenShift
+│   ├── prerequisites/          # Pull secret and IBM catalog
+│   ├── fusion_operator/        # Fusion operator and license
+│   ├── fusion_data_foundation/ # Data Foundation (Ceph)
+│   ├── fusion_backup/          # Backup & Restore
+│   ├── metallb/                # MetalLB
+│   ├── hcp_lvm_config/         # LVM config for Hosted Control Planes
+│   ├── openshift_virtualization/
+│   ├── multicluster_engine/
+│   ├── kmm/                    # Kernel Module Management
+│   ├── fusion_access_san/      # OpenShift side of Fusion Access for SAN
+│   └── iscsi_server/           # iSCSI target server side
+├── scripts/                    # Helper scripts
+└── docs/                       # Procedures and incident write-ups
 ```

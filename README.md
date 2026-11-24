@@ -1,5 +1,7 @@
 # IBM Storage Fusion — Ansible Playbook
 
+> **Disclaimer:** this repository is intended for **proofs of concept (PoC) and demos only**, not for production. Its content was developed with the help of an AI assistant. Although it has been tested, it is provided "as is", without warranty of any kind, and all liability is disclaimed. Review it and test it on a non-production cluster before using it.
+
 Ansible playbook to install **IBM Storage Fusion** on an OpenShift cluster, with optional add-ons: Fusion Data Foundation (FDF), Backup & Restore, MetalLB, OpenShift Virtualization, MultiCluster Engine (MCE) and Fusion Access for SAN (iSCSI).
 
 It is idempotent: you can run it again at any time, existing resources are skipped.

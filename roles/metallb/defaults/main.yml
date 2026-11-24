@@ -17,12 +17,12 @@ metallb_instance_name: "metallb"
 
 # IPAddressPool settings
 # spec.addresses: list of IP ranges MetalLB can assign to LoadBalancer services.
-# Must be routable IPs on the bare-metal network, not assigned to any other device.
+# Must be routable IPs on the bare-metal network, not assigned to any other device
+# (nodes, API/ingress VIPs .249/.250, iSCSI server .202 ...).
 # Format: "x.x.x.x-x.x.x.x" or CIDR "x.x.x.x/yy"
-# ref: production CR (ITZ cluster): 10.10.10.200-10.10.10.250
 metallb_pool_name: "metallb-pool"
 metallb_pool_addresses:
-  - "10.10.10.200-10.10.10.250"
+  - "10.10.10.210-10.10.10.240"
 metallb_pool_auto_assign: true
 metallb_pool_avoid_buggy_ips: false
 

@@ -1,28 +1,12 @@
 ---
 # roles/metallb/tasks/address_pool.yml
 # Create the IPAddressPool and L2Advertisement.
-# ref: production CRs (ITZ cluster):
-#   IPAddressPool: techzone-ipaddresspool  — 10.10.10.200-10.10.10.250
-#   L2Advertisement: l2-adv-techzone
+# The default range must NOT overlap node IPs, the API/ingress VIPs (.249/.250)
+# or the iSCSI target server (10.10.10.202), otherwise MetalLB answers ARP for
+# those IPs and breaks connectivity.
 
-- name: "[metallb/pool] Check if IPAddressPool already exists"
-  kubernetes.core.k8s_info:
-    host: "{{ _k8s_auth.host }}"
-    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
-    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
-    validate_certs: "{{ _k8s_auth.validate_certs }}"
-    api_version: metallb.io/v1beta1
-    kind: IPAddressPool
-    name: "{{ metallb_pool_name }}"
-    namespace: "{{ metallb_namespace }}"
-  register: _pool_check
-
-- name: "[metallb/pool] IPAddressPool already exists — skipping"
-  ansible.builtin.debug:
-    msg: "IPAddressPool '{{ metallb_pool_name }}' already exists. Skipping."
-  when: _pool_check.resources | length > 0
-
-- name: "[metallb/pool] Create IPAddressPool"
+# Applied (not just created) so a pre-existing pool gets corrected on re-run.
+- name: "[metallb/pool] Apply IPAddressPool"
   kubernetes.core.k8s:
     host: "{{ _k8s_auth.host }}"
     api_key: "{{ _k8s_auth.api_key | default(omit) }}"
@@ -30,7 +14,6 @@
     validate_certs: "{{ _k8s_auth.validate_certs }}"
     state: present
     definition: "{{ lookup('template', 'ipaddresspool.j2') | from_yaml }}"
-  when: _pool_check.resources | length == 0
 
 - name: "[metallb/pool] Check if L2Advertisement already exists"
   kubernetes.core.k8s_info:

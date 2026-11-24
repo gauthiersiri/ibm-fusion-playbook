@@ -16,4 +16,4 @@ fusion_san_machineconfig_name: "worker-iscsi-configuration"
 fusion_san_machineconfig_role: "worker"
 
 # Timing
-fusion_san_mcp_wait_minutes: 20
+fusion_san_mcp_wait_minutes: 40

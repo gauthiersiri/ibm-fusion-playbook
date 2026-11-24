@@ -1,0 +1,52 @@
+---
+# roles/fusion_access_san/tasks/node_services.yml
+# Enable multipath and enable + start the iscsi service on every worker,
+# in a single `oc debug` call per node. Idempotent: only acts when needed.
+# No Ansible module can reach a RHCOS node through the Kubernetes API,
+# so `oc debug` is used here (same approach as collect_iqns.yml).
+
+- name: "[fusion_san] Get worker node names"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: v1
+    kind: Node
+    label_selectors:
+      - "node-role.kubernetes.io/{{ fusion_san_machineconfig_role }}"
+  register: _svc_worker_nodes
+
+- name: "[fusion_san] Enable multipath, enable + start iscsi on workers"
+  ansible.builtin.command:
+    argv:
+      - oc
+      - debug
+      - "node/{{ item.metadata.name }}"
+      - "--"
+      - chroot
+      - /host
+      - sh
+      - -c
+      - |
+        changed=no
+        [ -f /etc/multipath.conf ] || { mpathconf --enable; changed=yes; }
+        systemctl is-enabled --quiet iscsi || { systemctl enable iscsi; changed=yes; }
+        systemctl is-active --quiet iscsi || { systemctl start iscsi; changed=yes; }
+        echo "CHANGED=$changed"
+        echo "--- /etc/multipath.conf ---"
+        cat /etc/multipath.conf
+        echo "--- systemctl status iscsi ---"
+        systemctl status iscsi --no-pager
+  register: _node_services
+  changed_when: "'CHANGED=yes' in _node_services.stdout"
+  loop: "{{ _svc_worker_nodes.resources }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+
+- name: "[fusion_san] Display multipath.conf and iscsi status"
+  ansible.builtin.debug:
+    msg: "{{ item.stdout_lines }}"
+  loop: "{{ _node_services.results }}"
+  loop_control:
+    label: "{{ item.item.metadata.name }}"

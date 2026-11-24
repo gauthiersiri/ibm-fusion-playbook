@@ -62,7 +62,7 @@ Set these flags in `ocp_cluster.yml` or on the command line with `-e`:
 | `deploy_multicluster_engine` | `false` | MultiCluster Engine (Hosted Control Planes) |
 | `deploy_hcp_lvm_config` | `false` | LVM config for Hosted Control Planes |
 | `deploy_kmm` | `false` | Kernel Module Management operator |
-| `deploy_fusion_access_san` | `false` | Fusion Access for SAN (iSCSI), see below |
+| `deploy_fusion_access_san` | `false` | Prepares the environment for Fusion Access for SAN (iSCSI), see below |
 
 **You do not need to enable dependencies yourself.** The playbook turns on what a component needs:
 
@@ -100,7 +100,9 @@ ansible-playbook site.yml --tags prerequisites
 
 ## 🗄️ Fusion Access for SAN (optional)
 
-Connects the OpenShift workers to an external **iSCSI target server**.
+> **Important:** `deploy_fusion_access_san` only **prepares the environment**. It does **not install** Fusion Access for SAN itself (operator and its custom resources). Install it afterwards, following the IBM documentation.
+
+It prepares the OpenShift workers and an external **iSCSI target server** so that Fusion Access for SAN can use the LUNs.
 
 1. Prepare the iSCSI server settings:
    ```bash
@@ -113,7 +115,7 @@ Connects the OpenShift workers to an external **iSCSI target server**.
    ansible-playbook site.yml -e deploy_fusion_access_san=true
    ```
 
-The playbook then configures the workers, creates the iSCSI target and its ACLs, and logs the workers in. Workers reboot during this step (up to 40 minutes).
+The playbook then installs the prerequisites (Fusion operator, Data Foundation, KMM), configures the workers, creates the iSCSI target and its ACLs, and logs the workers in to the target. Workers reboot during this step (up to 40 minutes).
 
 ---
 

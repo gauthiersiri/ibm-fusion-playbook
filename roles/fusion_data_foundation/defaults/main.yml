@@ -29,6 +29,12 @@ fdf_node_selector_key: "node-role.kubernetes.io/worker"
 # LocalVolumeDiscovery name (LSO creates one per cluster)
 fdf_lvd_name: "auto-discover-devices"
 
+# Node label used by the LocalVolumeDiscovery nodeSelector. It drives which nodes
+# get a LocalVolumeDiscoveryResult (console: Compute > Nodes > <node> > Disks).
+# Broader than fdf_node_label_key so every worker shows its disks; the
+# LocalVolumeSet still only provisions PVs on fdf_node_label_key nodes.
+fdf_lvd_node_label_key: "node-role.kubernetes.io/worker"
+
 # LocalVolumeSet / StorageClass name
 fdf_lvs_name: "localblock"
 fdf_storage_class: "localblock"

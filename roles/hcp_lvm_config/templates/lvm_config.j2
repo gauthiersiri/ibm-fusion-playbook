@@ -5,7 +5,6 @@ metadata:
   namespace: "{{ hcp_lvm_namespace }}"
 data:
   nodeType: "{{ hcp_lvm_node_type }}"
-  skipLVM: "{{ hcp_lvm_skip }}"
   computeNodes: |
 {% for node in hcp_lvm_compute_nodes %}
     - '{{ node }}'

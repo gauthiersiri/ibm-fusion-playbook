@@ -1,0 +1,29 @@
+---
+# roles/kmm/tasks/wait.yml
+# Wait for the KMM controller deployment to be Available.
+
+- name: "[kmm] Wait for KMM controller deployment to be Available"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: apps/v1
+    kind: Deployment
+    name: "{{ kmm_controller_deployment }}"
+    namespace: "{{ kmm_namespace }}"
+  register: _kmm_deploy
+  until: >-
+    _kmm_deploy.resources | length > 0 and
+    (_kmm_deploy.resources[0].status.conditions | default([])
+      | selectattr('type', 'eq', 'Available')
+      | map(attribute='status') | first | default('False')) == 'True'
+  retries: "{{ (kmm_wait_seconds / kmm_poll_interval_seconds) | int }}"
+  delay: "{{ kmm_poll_interval_seconds }}"
+
+- name: "[kmm] KMM operator ready"
+  ansible.builtin.debug:
+    msg:
+      - "Deployment : {{ kmm_controller_deployment }}"
+      - "Namespace  : {{ kmm_namespace }}"
+      - "Replicas   : {{ _kmm_deploy.resources[0].status.readyReplicas | default(0) }}/{{ _kmm_deploy.resources[0].status.replicas | default(0) }}"

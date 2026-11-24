@@ -1,0 +1,17 @@
+---
+# roles/kmm/tasks/namespace.yml
+
+- name: "[kmm] Create namespace {{ kmm_namespace }}"
+  kubernetes.core.k8s:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ kmm_namespace }}"
+        labels:
+          openshift.io/cluster-monitoring: "true"

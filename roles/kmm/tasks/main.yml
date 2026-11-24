@@ -1,0 +1,21 @@
+---
+# roles/kmm/tasks/main.yml
+# Install the Red Hat Kernel Module Management (KMM) operator.
+#
+# Steps:
+#   1. Create namespace openshift-kmm
+#   2. Create OperatorGroup (cluster-wide scope — no targetNamespaces)
+#   3. Create Subscription (redhat-operators catalog)
+#   4. Wait for KMM controller deployment to be Available
+
+- name: Create KMM namespace
+  ansible.builtin.import_tasks: namespace.yml
+  tags: kmm_namespace
+
+- name: Create KMM OperatorGroup and Subscription
+  ansible.builtin.import_tasks: subscription.yml
+  tags: kmm_subscription
+
+- name: Wait for KMM operator to be ready
+  ansible.builtin.import_tasks: wait.yml
+  tags: kmm_wait

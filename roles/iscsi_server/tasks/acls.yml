@@ -1,0 +1,27 @@
+---
+# roles/iscsi_server/tasks/acls.yml
+# Create targetcli ACLs from initiator IQNs collected by fusion_access_san.
+#
+# Called as a dedicated play in site.yml AFTER:
+#   - iscsi_server role (backstores + target + LUNs already configured)
+#   - fusion_access_san collect_iqns.yml (iscsi_initiator_iqns pushed via delegate_facts)
+
+- name: Create targetcli ACLs for OpenShift worker IQNs
+  when: iscsi_server_san_enabled | bool
+  block:
+    - name: "[iscsi_server/acls] Check existing ACLs"
+      ansible.builtin.command:
+        cmd: "targetcli /iscsi/{{ iscsi_target_iqn }}/tpg1/acls ls"
+      register: _acls_ls
+      changed_when: false
+      become: true
+
+    - name: "[iscsi_server/acls] Create ACL for each initiator IQN"
+      ansible.builtin.command:
+        cmd: "targetcli /iscsi/{{ iscsi_target_iqn }}/tpg1/acls create {{ item }}"
+      when: item not in _acls_ls.stdout
+      become: true
+      loop: "{{ iscsi_initiator_iqns }}"
+      loop_control:
+        label: "{{ item }}"
+      notify: save targetcli config

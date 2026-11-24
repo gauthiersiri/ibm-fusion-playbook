@@ -30,3 +30,16 @@ iscsi_portal_port: 3260
 # ACLs — list of initiator IQNs allowed to connect
 # Populate via scripts/iscsi-acl-setup.sh or set explicitly
 iscsi_initiator_iqns: []
+
+# Dynamically evaluated: True if at least one OCP cluster targeting this iSCSI host has deploy_fusion_access_san enabled.
+# Note: Keep the fallback 'iscsi_server' in sync with roles/fusion_access_san/defaults/main.yml
+iscsi_server_san_enabled: >-
+  {%- set ns = namespace(enabled=false) -%}
+  {%- for c in groups['openshift_clusters'] | default([]) -%}
+    {%- if hostvars[c].deploy_fusion_access_san | default(false) | bool
+           and (hostvars[c].fusion_san_iscsi_server_host | default('iscsi_server'))
+               in [inventory_hostname, hostvars[inventory_hostname].ansible_host | default(inventory_hostname)] -%}
+      {%- set ns.enabled = true -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {{ ns.enabled }}

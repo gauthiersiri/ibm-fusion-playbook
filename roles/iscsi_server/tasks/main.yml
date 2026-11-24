@@ -6,22 +6,30 @@
 #   - GPFS filesystem mounted at {{ iscsi_backing_mountpoint }}
 #   - targetcli package installable via dnf
 
-- name: Install targetcli
-  ansible.builtin.import_tasks: install.yml
-  tags: iscsi_install
+- name: "[iscsi_server] Display evaluation of iscsi_server_san_enabled"
+  ansible.builtin.debug:
+    msg: "iscsi_server_san_enabled is {{ iscsi_server_san_enabled | bool }} for host {{ inventory_hostname }}"
+  tags: [iscsi_server, iscsi_debug]
 
-- name: Create backing files (fallocate)
-  ansible.builtin.import_tasks: backing_files.yml
-  tags: iscsi_backing
+- name: Setup iSCSI server
+  when: iscsi_server_san_enabled | bool
+  block:
+    - name: Install targetcli
+      ansible.builtin.import_tasks: install.yml
+      tags: iscsi_install
 
-- name: Configure loop devices and systemd persistence
-  ansible.builtin.import_tasks: loop_devices.yml
-  tags: iscsi_loop
+    - name: Create backing files (fallocate)
+      ansible.builtin.import_tasks: backing_files.yml
+      tags: iscsi_backing
 
-- name: Configure targetcli (backstores, target, LUNs, ACLs)
-  ansible.builtin.import_tasks: targetcli.yml
-  tags: iscsi_targetcli
+    - name: Configure loop devices and systemd persistence
+      ansible.builtin.import_tasks: loop_devices.yml
+      tags: iscsi_loop
 
-- name: Configure firewall
-  ansible.builtin.import_tasks: firewall.yml
-  tags: iscsi_firewall
+    - name: Configure targetcli (backstores, target, LUNs, ACLs)
+      ansible.builtin.import_tasks: targetcli.yml
+      tags: iscsi_targetcli
+
+    - name: Configure firewall
+      ansible.builtin.import_tasks: firewall.yml
+      tags: iscsi_firewall

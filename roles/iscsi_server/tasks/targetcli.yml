@@ -57,42 +57,9 @@
     label: "{{ item.name }}"
   notify: save targetcli config
 
-# ── ACLs ──────────────────────────────────────────────────────────────────────
-
-- name: "[iscsi_server] Check existing ACLs"
-  ansible.builtin.command:
-    cmd: "targetcli /iscsi/{{ iscsi_target_iqn }}/tpg1/acls ls"
-  register: _acls_ls
-  changed_when: false
-  become: true
-
-- name: "[iscsi_server] Create ACL for each initiator IQN"
-  ansible.builtin.command:
-    cmd: "targetcli /iscsi/{{ iscsi_target_iqn }}/tpg1/acls create {{ item }}"
-  when:
-    - iscsi_initiator_iqns | length > 0
-    - item not in _acls_ls.stdout
-  become: true
-  loop: "{{ iscsi_initiator_iqns }}"
-  loop_control:
-    label: "{{ item }}"
-  notify: save targetcli config
-
-- name: "[iscsi_server] Warn if no initiator IQNs configured"
-  ansible.builtin.debug:
-    msg: >
-      No initiator IQNs configured (iscsi_initiator_iqns is empty).
-      They will be pushed automatically by the fusion_access_san role
-      after collecting IQNs from OpenShift workers.
-  when: iscsi_initiator_iqns | length == 0
-
-# ── Save & start ──────────────────────────────────────────────────────────────
-
-- name: "[iscsi_server] Save targetcli configuration"
-  ansible.builtin.command:
-    cmd: targetcli / saveconfig
-  changed_when: true
-  become: true
+# ── Start ─────────────────────────────────────────────────────────────────────
+# The configuration is saved by the "save targetcli config" handler, which is
+# notified only when a backstore, target, LUN or ACL was actually created.
 
 - name: "[iscsi_server] Start and enable target.service"
   ansible.builtin.systemd:

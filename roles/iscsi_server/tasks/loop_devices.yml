@@ -103,6 +103,7 @@
   register: _losetup_check
   failed_when: false
   changed_when: false
+  become: true
   loop: "{{ iscsi_luns }}"
   loop_control:
     label: "{{ item.loop_device }}"

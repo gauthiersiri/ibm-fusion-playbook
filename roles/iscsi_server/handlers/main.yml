@@ -4,8 +4,10 @@
 - name: reload systemd
   ansible.builtin.systemd:
     daemon_reload: true
+  become: true
 
 - name: save targetcli config
   ansible.builtin.command:
     cmd: targetcli / saveconfig
   changed_when: true
+  become: true

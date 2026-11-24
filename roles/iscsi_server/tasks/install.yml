@@ -7,11 +7,13 @@
     state: present
   become: true
 
-- name: "[iscsi_server] Enable target.service (do not start yet)"
+- name: "[iscsi_server] Enable target.service (do not start or stop it)"
   ansible.builtin.systemd:
     name: target.service
     enabled: true
-    state: stopped
   become: true
-  # target.service will be started at the end of targetcli.yml
-  # after loop devices and config are ready
+  # Do NOT set state: stopped here. target.service has ExecStop=targetctl clear,
+  # so stopping it wipes the live LIO configuration (backstores, target, LUNs,
+  # ACLs) and drops every active initiator session on each run, which makes the
+  # exists-checks in targetcli.yml see an empty config and recreate everything.
+  # target.service is started at the end of targetcli.yml if not already running.

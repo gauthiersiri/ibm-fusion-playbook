@@ -23,7 +23,8 @@ mce_source_namespace: "openshift-marketplace"
 # Set explicitly only to pin a specific channel and skip auto-detection.
 mce_channel: ""
 
-# MultiClusterEngine CR name — must be "multiclusterengine" (only one allowed per cluster)
+# MultiClusterEngine CR name used only when no MCE CR exists yet
+# (only one MCE CR is allowed per cluster; an existing one, whatever its name, is reused)
 mce_instance_name: "multiclusterengine"
 
 # KubeVirt credentials secret for HCP cluster provisioning via MCE.

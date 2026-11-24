@@ -50,6 +50,8 @@
             | selectattr('name', 'match', '^stable-2\\.\\d+$')
             | selectattr('currentCSVDesc.annotations', 'defined')
             | list }}"
+  loop_control:
+    label: "{{ item.name }}"
   when: mce_channel | length == 0
 
 - name: "[mce/sub] Select highest compatible mce_channel"

@@ -11,13 +11,12 @@
     validate_certs: "{{ _k8s_auth.validate_certs }}"
     api_version: hco.kubevirt.io/v1beta1
     kind: HyperConverged
-    name: "{{ cnv_hyperconverged_name }}"
     namespace: "{{ cnv_namespace }}"
   register: _hco_check
 
 - name: "[cnv/hco] HyperConverged CR already exists — skipping"
   ansible.builtin.debug:
-    msg: "HyperConverged '{{ cnv_hyperconverged_name }}' already exists. Skipping."
+    msg: "HyperConverged '{{ _hco_check.resources[0].metadata.name }}' already exists. Skipping."
   when: _hco_check.resources | length > 0
 
 - name: "[cnv/hco] Create HyperConverged CR"
@@ -38,7 +37,6 @@
     validate_certs: "{{ _k8s_auth.validate_certs }}"
     api_version: hco.kubevirt.io/v1beta1
     kind: HyperConverged
-    name: "{{ cnv_hyperconverged_name }}"
     namespace: "{{ cnv_namespace }}"
   register: _hco_status
   until: >-
@@ -52,6 +50,6 @@
 - name: "[cnv/hco] HyperConverged is Available"
   ansible.builtin.debug:
     msg:
-      - "HyperConverged : {{ cnv_hyperconverged_name }}"
+      - "HyperConverged : {{ _hco_status.resources[0].metadata.name }}"
       - "Namespace      : {{ cnv_namespace }}"
       - "vmStateStorageClass : {{ cnv_vm_state_storage_class }}"

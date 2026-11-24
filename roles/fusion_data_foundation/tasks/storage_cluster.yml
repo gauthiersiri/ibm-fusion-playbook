@@ -23,13 +23,12 @@
     validate_certs: "{{ _k8s_auth.validate_certs }}"
     api_version: ocs.openshift.io/v1
     kind: StorageCluster
-    name: "{{ fdf_storage_cluster_name }}"
     namespace: "{{ fdf_namespace }}"
   register: _sc_check
 
 - name: "[fdf/sc] StorageCluster already exists — skipping"
   ansible.builtin.debug:
-    msg: "StorageCluster '{{ fdf_storage_cluster_name }}' already exists. Skipping."
+    msg: "StorageCluster '{{ _sc_check.resources[0].metadata.name }}' already exists. Skipping."
   when: _sc_check.resources | length > 0
 
 - name: "[fdf/sc] Create StorageCluster"

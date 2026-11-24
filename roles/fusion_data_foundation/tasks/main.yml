@@ -48,3 +48,8 @@
   ansible.builtin.import_tasks: provider_lb_service.yml
   when: fdf_deployment_mode == 'provider'
   tags: fdf_provider_lb
+
+- name: Configure OpenShift internal image registry (CephFS RWX PVC)
+  ansible.builtin.import_tasks: ocp_registry.yml
+  when: fdf_configure_registry | bool
+  tags: fdf_registry

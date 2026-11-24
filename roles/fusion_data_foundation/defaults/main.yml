@@ -82,3 +82,13 @@ fdf_default_storage_class: "ocs-storagecluster-ceph-rbd"
 fdf_wait_seconds: 900       # FDF operators install: ~15 min
 fdf_sc_wait_seconds: 1800   # StorageCluster (Ceph bootstrap): ~20-30 min
 fdf_poll_interval_seconds: 30
+
+# OpenShift internal image registry — CephFS RWX backing
+# Set fdf_configure_registry: false to skip this step entirely.
+fdf_configure_registry: true
+fdf_registry_pvc_name: "image-registry-storage"
+fdf_registry_pvc_namespace: "openshift-image-registry"
+# StorageClass produced by ODF for CephFS (ReadWriteMany)
+fdf_registry_storage_class: "ocs-storagecluster-cephfs"
+# Size of the registry PVC — override per environment
+fdf_registry_pvc_size: "100Gi"

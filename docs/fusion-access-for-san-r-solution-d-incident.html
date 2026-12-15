@@ -220,7 +220,7 @@
       <div class="step-title">6 · Création des LocalDisk CRs</div>
       <div class="step-body">
         Création de 2 nouveaux CRs (<code>localdisk-lun0</code> et <code>localdisk-lun1</code>)
-        avec <code>spec.node: itz-3ecikx-worker-1</code> et le chemin WWN comme <code>spec.device</code>.<br />
+        avec <code>spec.node: <cluster>-worker-1</code> et le chemin WWN comme <code>spec.device</code>.<br />
         L'operator a exécuté <code>mmchnsd</code> pour assigner les 8 nœuds comme serveurs NSD.
         Les CRs sont passés à <code>type: shared</code>, <code>Ready: True</code>,
         <code>Healthy: True</code>, I/O fonctionnel sur les 8 nœuds.
@@ -277,7 +277,7 @@
       </tr>
       <tr>
         <td>Core pods (8)</td>
-        <td><code>itz-3ecikx-{infra,worker}-*</code></td>
+        <td><code><cluster>-{infra,worker}-*</code></td>
         <td><span class="badge badge-green">Running 2/2</span></td>
       </tr>
       <tr>

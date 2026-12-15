@@ -41,7 +41,7 @@ fdf_storage_class: "localblock"
 
 # Node name pattern — Option B for node discovery.
 # Case-insensitive substring match on node names.
-# Example: "infra" matches itz-avhnox-infra-1, itz-avhnox-infra-2, …
+# Example: "infra" matches <cluster>-infra-1, <cluster>-infra-2, …
 # Leave empty to fall back to label selector (Option C).
 fdf_node_name_pattern: ""
 

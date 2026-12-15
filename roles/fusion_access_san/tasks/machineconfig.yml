@@ -1,0 +1,55 @@
+---
+# roles/fusion_access_san/tasks/machineconfig.yml
+# Apply MachineConfig to enable iscsid, iscsi, multipathd on worker nodes.
+
+- name: "[fusion_san] Check if MachineConfig already exists"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: machineconfiguration.openshift.io/v1
+    kind: MachineConfig
+    name: "{{ fusion_san_machineconfig_name }}"
+  register: _existing_mc
+
+- name: "[fusion_san] Apply worker iSCSI MachineConfig"
+  kubernetes.core.k8s:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    state: present
+    definition: "{{ lookup('template', 'worker_iscsi_machineconfig.j2') | from_yaml }}"
+  register: _mc_apply
+
+- name: "[fusion_san] MachineConfig already up-to-date — skipping MCP wait"
+  ansible.builtin.debug:
+    msg: "MachineConfig '{{ fusion_san_machineconfig_name }}' already exists and is unchanged."
+  when: _mc_apply is not changed
+
+- name: "[fusion_san] Pause to let OCP begin MachineConfigPool rollout"
+  ansible.builtin.pause:
+    seconds: 30
+  when: _mc_apply is changed
+
+- name: "[fusion_san] Wait for MachineConfigPool worker to be fully updated and healthy"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: machineconfiguration.openshift.io/v1
+    kind: MachineConfigPool
+    name: "{{ fusion_san_machineconfig_role }}"
+  register: _mcp_status
+  until: >
+    _mcp_status.resources | length > 0 and
+    (_mcp_status.resources[0].status.machineCount | default(0)) > 0 and
+    _mcp_status.resources[0].status.machineCount ==
+      _mcp_status.resources[0].status.updatedMachineCount and
+    _mcp_status.resources[0].status.machineCount ==
+      _mcp_status.resources[0].status.readyMachineCount and
+    (_mcp_status.resources[0].status.degradedMachineCount | default(0)) == 0
+  retries: "{{ (fusion_san_mcp_wait_minutes * 60 / 15) | int }}"
+  delay: 15

@@ -1,0 +1,51 @@
+---
+# roles/kmm/tasks/subscription.yml
+# Create OperatorGroup (cluster-wide) and Subscription for KMM.
+#
+# KMM uses a cluster-wide OperatorGroup (no targetNamespaces) so it can
+# manage kernel modules on all worker nodes regardless of namespace.
+# ref: KMM docs — "Create an OperatorGroup with an empty spec.targetNamespaces"
+
+- name: "[kmm] Create OperatorGroup {{ kmm_operatorgroup_name }}"
+  kubernetes.core.k8s:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    state: present
+    definition:
+      apiVersion: operators.coreos.com/v1
+      kind: OperatorGroup
+      metadata:
+        name: "{{ kmm_operatorgroup_name }}"
+        namespace: "{{ kmm_namespace }}"
+      spec: {}   # cluster-wide — empty spec.targetNamespaces
+
+- name: "[kmm] Create Subscription {{ kmm_subscription_name }}"
+  kubernetes.core.k8s:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    state: present
+    definition:
+      apiVersion: operators.coreos.com/v1alpha1
+      kind: Subscription
+      metadata:
+        name: "{{ kmm_subscription_name }}"
+        namespace: "{{ kmm_namespace }}"
+      spec:
+        channel: "{{ kmm_channel }}"
+        installPlanApproval: "{{ kmm_install_plan_approval }}"
+        name: "{{ kmm_subscription_name }}"
+        source: "{{ kmm_source }}"
+        sourceNamespace: "{{ kmm_source_namespace }}"
+
+- name: "[kmm] Subscription created"
+  ansible.builtin.debug:
+    msg:
+      - "Subscription : {{ kmm_subscription_name }}"
+      - "Channel      : {{ kmm_channel }}"
+      - "Source       : {{ kmm_source }}"
+      - "Approval     : {{ kmm_install_plan_approval }}"
+      - "Namespace    : {{ kmm_namespace }}"

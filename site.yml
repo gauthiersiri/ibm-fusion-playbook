@@ -1,7 +1,11 @@
 ---
 # ============================================================
-# IBM Spectrum Fusion — OpenShift Configuration Playbook
+# IBM Spectrum Fusion — Master Playbook
 # ============================================================
+# Single entry point for all Fusion components.
+# Multi-play: Play 1 targets openshift_clusters (OCP), Plays 2-4 target
+# iscsi_servers + openshift_clusters for Fusion Access for SAN.
+#
 # Usage examples:
 #
 #   # With user/password:
@@ -17,14 +21,36 @@
 #     -e ocp_kubeconfig=/path/to/kubeconfig \
 #     -e @secrets.yml
 #
-#   # Only prerequisites:
+#   # Only prerequisites (pull secret + catalog source):
 #   ansible-playbook site.yml ... --tags prerequisites
 #
-#   # Only install the operator (auth always runs):
+#   # Only install the Fusion operator:
 #   ansible-playbook site.yml ... --tags fusion_operator
 #
 #   # Only Backup & Restore:
 #   ansible-playbook site.yml ... --tags fusion_backup
+#
+#   # Full Fusion Access for SAN stack (iSCSI server + OCP):
+#   ansible-playbook site.yml \
+#     -e deploy_fusion_access_san=true \
+#     -e @secrets.yml
+#
+#   # Only iSCSI server setup (OCP prereqs already deployed):
+#   ansible-playbook site.yml --tags iscsi_server
+#
+#   # Only iSCSI initiator side (MachineConfig + IQNs + ACLs + discovery):
+#   ansible-playbook site.yml --tags fusion_san_machineconfig,fusion_san_iqns,iscsi_acls,fusion_san_discovery
+#
+# Dependency cascade (set_fact in pre_tasks of Play 1):
+#   deploy_fusion_operator          → deploy_prerequisites
+#   deploy_fusion_data_foundation   → deploy_prerequisites, deploy_fusion_operator
+#   deploy_fusion_backup            → deploy_fusion_operator, deploy_fusion_data_foundation
+#   deploy_multicluster_engine      → deploy_openshift_virtualization, deploy_hcp_lvm_config
+#   deploy_openshift_virtualization → deploy_fusion_data_foundation  (evaluated after MCE)
+#   deploy_fusion_access_san        → deploy_prerequisites, deploy_fusion_operator,
+#                                      deploy_fusion_data_foundation, deploy_kmm
+#   fdf_deployment_mode=provider    → deploy_metallb
+#   deploy_openshift_virtualization → deploy_metallb
 # ============================================================
 
 - name: Configure OpenShift cluster for IBM Spectrum Fusion
@@ -45,6 +71,67 @@
         success_msg: "Input validation passed."
       tags: always
 
+    # ----------------------------------------------------------
+    # Dependency cascade — each component forces its prerequisites.
+    # Evaluated in dependency order so transitive deps resolve
+    # correctly (e.g. fusion_backup → fdf → fusion_operator → prereqs).
+    # ----------------------------------------------------------
+
+    - name: "deps | fusion_operator requires: prerequisites"
+      ansible.builtin.set_fact:
+        deploy_prerequisites: true
+      when: deploy_fusion_operator | default(true) | bool
+      tags: always
+
+    - name: "deps | fusion_data_foundation requires: prerequisites, fusion_operator"
+      ansible.builtin.set_fact:
+        deploy_prerequisites: true
+        deploy_fusion_operator: true
+      when: deploy_fusion_data_foundation | default(true) | bool
+      tags: always
+
+    - name: "deps | fusion_backup requires: fusion_operator, fusion_data_foundation"
+      ansible.builtin.set_fact:
+        deploy_prerequisites: true
+        deploy_fusion_operator: true
+        deploy_fusion_data_foundation: true
+      when: deploy_fusion_backup | default(false) | bool
+      tags: always
+
+    - name: "deps | multicluster_engine requires: openshift_virtualization, hcp_lvm_config"
+      ansible.builtin.set_fact:
+        deploy_openshift_virtualization: true
+        deploy_hcp_lvm_config: true
+      when: deploy_multicluster_engine | default(false) | bool
+      tags: always
+
+    # Evaluated after multicluster_engine so the transitive chain resolves
+    # in one pass: multicluster_engine → openshift_virtualization → fusion_data_foundation
+    - name: "deps | openshift_virtualization requires: fusion_data_foundation"
+      ansible.builtin.set_fact:
+        deploy_prerequisites: true
+        deploy_fusion_operator: true
+        deploy_fusion_data_foundation: true
+      when: deploy_openshift_virtualization | default(false) | bool
+      tags: always
+
+    - name: "deps | fusion_access_san requires: prerequisites, fusion_operator, fusion_data_foundation, kmm"
+      ansible.builtin.set_fact:
+        deploy_prerequisites: true
+        deploy_fusion_operator: true
+        deploy_fusion_data_foundation: true
+        deploy_kmm: true
+      when: deploy_fusion_access_san | default(false) | bool
+      tags: always
+
+    - name: "deps | metallb required by: fdf provider mode, openshift_virtualization"
+      ansible.builtin.set_fact:
+        deploy_metallb: true
+      when: >-
+        (deploy_fusion_data_foundation | default(true) | bool and fdf_deployment_mode | default('local') == 'provider') or
+        (deploy_openshift_virtualization | default(false) | bool)
+      tags: always
+
   roles:
     # auth MUST run first and unconditionally — it produces _k8s_auth
     # used by every subsequent role.
@@ -52,29 +139,32 @@
       tags: always
 
     - role: roles/prerequisites
-      tags: prerequisites
+      tags: [prerequisites, fusion_operator, fusion_data_foundation, fusion_backup,
+             openshift_virtualization, multicluster_engine, fusion_access_san]
       when: deploy_prerequisites | default(true) | bool
 
     - role: roles/fusion_operator
-      tags: fusion_operator
+      tags: [fusion_operator, fusion_data_foundation, fusion_backup,
+             openshift_virtualization, multicluster_engine, fusion_access_san]
       when: deploy_fusion_operator | default(true) | bool
 
     - role: roles/metallb
-      tags: metallb
-      when: >-
-        (deploy_metallb | default(false) | bool) or
-        (deploy_fusion_data_foundation | default(true) | bool and fdf_deployment_mode | default('local') == 'provider') or
-        (deploy_openshift_virtualization | default(false) | bool)
+      tags: [metallb, fusion_data_foundation, fusion_backup,
+             openshift_virtualization, multicluster_engine, fusion_access_san]
+      when: deploy_metallb | default(false) | bool
 
     - role: roles/hcp_lvm_config
-      tags: hcp_lvm_config
-      when: >-
-        (deploy_hcp_lvm_config | default(false) | bool) or
-        (deploy_multicluster_engine | default(false) | bool)
+      tags: [hcp_lvm_config, multicluster_engine]
+      when: deploy_hcp_lvm_config | default(false) | bool
 
     - role: roles/fusion_data_foundation
-      tags: fusion_data_foundation
+      tags: [fusion_data_foundation, fusion_backup, openshift_virtualization,
+             multicluster_engine, fusion_access_san]
       when: deploy_fusion_data_foundation | default(true) | bool
+
+    - role: roles/kmm
+      tags: [kmm, fusion_access_san]
+      when: deploy_kmm | default(false) | bool
 
     - role: roles/fusion_backup
       tags: fusion_backup
@@ -87,3 +177,52 @@
     - role: roles/multicluster_engine
       tags: multicluster_engine
       when: deploy_multicluster_engine | default(false) | bool
+
+    - role: roles/fusion_access_san
+      tags: fusion_access_san
+      when: deploy_fusion_access_san | default(false) | bool
+
+# ── Play 2 : iSCSI server — setup + ACLs ─────────────────────────────────────
+# Setup runs first (backstores, target, LUNs), then ACLs are created using
+# the initiator IQNs pushed via delegate_facts by fusion_access_san in Play 1.
+#
+# `when:` is not valid at play level. The condition is applied on each task.
+# ignore_unreachable: true prevents failures when deploy_fusion_access_san=false
+# and the iSCSI server is not reachable (or not defined in the inventory).
+- name: Setup iSCSI target server and create worker ACLs
+  hosts: iscsi_servers
+  gather_facts: false
+
+  tasks:
+    - name: Setup iSCSI target server
+      ansible.builtin.import_role:
+        name: roles/iscsi_server
+      tags: iscsi_server
+
+    - name: Create targetcli ACLs for OpenShift worker IQNs
+      ansible.builtin.import_role:
+        name: roles/iscsi_server
+        tasks_from: acls.yml
+      tags: iscsi_acls
+
+# ── Play 3 : OpenShift — iSCSI discovery on workers ──────────────────────────
+# Runs after ACLs are in place on the target server.
+- name: Run iSCSI discovery on OpenShift workers
+  hosts: openshift_clusters
+  gather_facts: false
+  connection: local
+
+  pre_tasks:
+    - name: Authenticate to OpenShift
+      ansible.builtin.import_role:
+        name: roles/auth
+      when: deploy_fusion_access_san | default(false) | bool
+      tags: fusion_san_discovery
+
+  tasks:
+    - name: Run iSCSI discovery and login on workers
+      ansible.builtin.import_role:
+        name: roles/fusion_access_san
+        tasks_from: discovery.yml
+      when: deploy_fusion_access_san | default(false) | bool
+      tags: fusion_san_discovery

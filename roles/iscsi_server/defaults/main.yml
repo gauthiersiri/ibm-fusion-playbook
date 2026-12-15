@@ -1,0 +1,45 @@
+---
+# roles/iscsi_server/defaults/main.yml
+
+# Target IQN
+iscsi_target_iqn: "iqn.2022-06.com.scale.scalenode1:tgt0"
+
+# LUNs — list of dicts: { name, path, size, loop_device }
+# path must be on a pre-mounted filesystem (e.g. GPFS)
+iscsi_luns:
+  - name: iscsilun0
+    path: /scale/fs1/iscsilun0
+    size: 200G
+    loop_device: /dev/loop10
+  - name: iscsilun1
+    path: /scale/fs1/iscsilun1
+    size: 200G
+    loop_device: /dev/loop11
+  - name: iscsilun2
+    path: /scale/fs1/iscsilun2
+    size: 200G
+    loop_device: /dev/loop12
+
+# Filesystem mountpoint that must be available before losetup runs
+iscsi_backing_mountpoint: /scale/fs1
+
+# iSCSI portal address
+iscsi_portal_ip: "0.0.0.0"
+iscsi_portal_port: 3260
+
+# ACLs — list of initiator IQNs allowed to connect
+# Populate via scripts/iscsi-acl-setup.sh or set explicitly
+iscsi_initiator_iqns: []
+
+# Dynamically evaluated: True if at least one OCP cluster targeting this iSCSI host has deploy_fusion_access_san enabled.
+# Note: Keep the fallback 'iscsi_server' in sync with roles/fusion_access_san/defaults/main.yml
+iscsi_server_san_enabled: >-
+  {%- set ns = namespace(enabled=false) -%}
+  {%- for c in groups['openshift_clusters'] | default([]) -%}
+    {%- if hostvars[c].deploy_fusion_access_san | default(false) | bool
+           and (hostvars[c].fusion_san_iscsi_server_host | default('iscsi_server'))
+               in [inventory_hostname, hostvars[inventory_hostname].ansible_host | default(inventory_hostname)] -%}
+      {%- set ns.enabled = true -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {{ ns.enabled }}

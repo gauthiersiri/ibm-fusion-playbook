@@ -1,0 +1,49 @@
+---
+# inventory/host_vars/iscsi_server.yml.example
+#
+# Copy to iscsi_server.yml and fill in your values.
+# iscsi_server.yml is gitignored — never commit real credentials.
+#
+#   cp inventory/host_vars/iscsi_server.yml.example inventory/host_vars/iscsi_server.yml
+
+# ============================================================
+# SSH connection — direct SSH on non-standard port with dedicated key
+# ============================================================
+# The iSCSI server is exposed on a non-default SSH port with a specific key.
+# Internal IP : <iscsi-server-internal-ip>
+# SSH example : ssh <ssh-user>@api.<cluster>.techzone.ibm.com -p <port> -i ~/.ssh/<keyfile>
+
+ansible_host: "api.<cluster>.<domain>"
+ansible_port: 22   # non-default SSH port, e.g. 10482
+ansible_user: "<ssh-user>"
+ansible_ssh_private_key_file: "~/.ssh/<keyfile>"   # private key (not .pub)
+ansible_become: true
+ansible_become_method: sudo
+
+# ============================================================
+# LUN backing files
+# ============================================================
+iscsi_backing_mountpoint: /scale/fs1
+
+iscsi_luns:
+  - name: iscsilun0
+    path: /scale/fs1/iscsilun0
+    size: 200G
+    loop_device: /dev/loop10
+  - name: iscsilun1
+    path: /scale/fs1/iscsilun1
+    size: 200G
+    loop_device: /dev/loop11
+  - name: iscsilun2
+    path: /scale/fs1/iscsilun2
+    size: 200G
+    loop_device: /dev/loop12
+
+# ============================================================
+# iSCSI target
+# ============================================================
+iscsi_target_iqn: "iqn.2022-06.com.scale.scalenode1:tgt0"
+
+# Initiator IQNs — leave empty: collected automatically from OCP workers
+# by the fusion_access_san role and pushed here via delegate_facts.
+iscsi_initiator_iqns: []

@@ -1,0 +1,67 @@
+---
+# roles/fusion_access_san/tasks/collect_iqns.yml
+# Collect iSCSI initiator IQNs from all worker nodes
+# and store them as a host fact on the iSCSI server host
+# so the iscsi_server role can create the ACLs via SSH.
+
+- name: "[fusion_san] Get worker node names"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: v1
+    kind: Node
+    label_selectors:
+      - "node-role.kubernetes.io/{{ fusion_san_machineconfig_role }}"
+  register: _worker_nodes
+
+- name: "[fusion_san] Collect initiator IQN from each worker"
+  ansible.builtin.command:
+    argv:
+      - oc
+      - debug
+      - "node/{{ item.metadata.name }}"
+      - "--"
+      - chroot
+      - /host
+      - cat
+      - /etc/iscsi/initiatorname.iscsi
+  register: _iqn_results
+  failed_when: false
+  changed_when: false
+  loop: "{{ _worker_nodes.resources }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+
+- name: "[fusion_san] Build IQN list fact"
+  ansible.builtin.set_fact:
+    fusion_san_collected_iqns: >-
+      {{
+        _iqn_results.results
+        | selectattr('rc', 'eq', 0)
+        | map(attribute='stdout_lines')
+        | flatten
+        | select('match', '^InitiatorName=')
+        | map('regex_replace', '^InitiatorName=', '')
+        | list
+      }}
+
+- name: "[fusion_san] Display collected IQNs"
+  ansible.builtin.debug:
+    msg: "Collected {{ fusion_san_collected_iqns | length }} IQN(s): {{ fusion_san_collected_iqns }}"
+
+- name: "[fusion_san] Fail if no IQNs collected"
+  ansible.builtin.fail:
+    msg: >
+      No IQNs collected from workers. Ensure the MachineConfig has been applied
+      and nodes have rebooted (iscsid.service must be running).
+  when: fusion_san_collected_iqns | length == 0
+
+# Push the IQN list as a fact on the iSCSI server host
+# so the next play (on iscsi_servers) can read it.
+- name: "[fusion_san] Push collected IQNs to iSCSI server host fact"
+  ansible.builtin.set_fact:
+    iscsi_initiator_iqns: "{{ fusion_san_collected_iqns }}"
+  delegate_to: "{{ fusion_san_iscsi_server_host }}"
+  delegate_facts: true

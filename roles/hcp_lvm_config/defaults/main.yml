@@ -12,7 +12,6 @@
 #   - computeNodes must list at least 3 worker nodes (non-GPU)
 #   - drives: 1 or 2 drive paths per node, identical across all nodes
 #   - nodeType: only "compute" is supported
-#   - skipLVM: set to "true" to skip LVMCluster creation (default: false)
 
 hcp_lvm_namespace: "ibm-spectrum-fusion-ns"
 hcp_lvm_configmap_name: "lvm-config"
@@ -31,9 +30,6 @@ hcp_lvm_drives: []
 
 # nodeType: only "compute" supported
 hcp_lvm_node_type: "compute"
-
-# skipLVM: set to "true" to skip LVMCluster creation
-hcp_lvm_skip: "false"
 
 # StorageClass created by Fusion once LVMCluster is ready
 # Used to validate that LVM was successfully configured

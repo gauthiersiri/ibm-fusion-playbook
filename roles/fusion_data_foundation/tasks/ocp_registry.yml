@@ -1,0 +1,95 @@
+---
+# roles/fusion_data_foundation/tasks/ocp_registry.yml
+# Configure the OpenShift internal image registry to use a CephFS RWX PVC.
+#
+# Prerequisites: StorageCluster must be in Ready phase so that
+#   ocs-storagecluster-cephfs StorageClass is available.
+#
+# What this does:
+#   1. Waits for the CephFS StorageClass to exist.
+#   2. Creates the registry PVC (ReadWriteMany / CephFS) if it does not exist.
+#   3. Patches configs.imageregistry.operator.openshift.io/cluster to:
+#        managementState: Managed
+#        storage.pvc (claims the PVC)
+#        replicas: 1  (can be scaled up after)
+#
+# ref: https://docs.openshift.com/container-platform/4.14/registry/configuring_registry_storage/configuring-registry-storage-baremetal.html
+
+- name: "[fdf/registry] Wait for CephFS StorageClass '{{ fdf_registry_storage_class }}' to exist"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: storage.k8s.io/v1
+    kind: StorageClass
+    name: "{{ fdf_registry_storage_class }}"
+  register: _registry_sc
+  until: _registry_sc.resources | length > 0
+  retries: "{{ (fdf_sc_wait_seconds | int / fdf_poll_interval_seconds | int) | int }}"
+  delay: "{{ fdf_poll_interval_seconds | int }}"
+
+- name: "[fdf/registry] Check if registry PVC already exists"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: v1
+    kind: PersistentVolumeClaim
+    name: "{{ fdf_registry_pvc_name }}"
+    namespace: "{{ fdf_registry_pvc_namespace }}"
+  register: _registry_pvc_check
+
+- name: "[fdf/registry] Create registry PVC (CephFS RWX, {{ fdf_registry_pvc_size }})"
+  kubernetes.core.k8s:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    state: present
+    definition: "{{ lookup('template', 'registry_pvc.j2') | from_yaml }}"
+  when: _registry_pvc_check.resources | length == 0
+
+- name: "[fdf/registry] Wait for registry PVC to be Bound"
+  kubernetes.core.k8s_info:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: v1
+    kind: PersistentVolumeClaim
+    name: "{{ fdf_registry_pvc_name }}"
+    namespace: "{{ fdf_registry_pvc_namespace }}"
+  register: _registry_pvc_status
+  until: >-
+    _registry_pvc_status.resources | length > 0
+    and (_registry_pvc_status.resources[0].status | default({})).phase | default('') == 'Bound'
+  retries: "{{ (fdf_wait_seconds | int / fdf_poll_interval_seconds | int) | int }}"
+  delay: "{{ fdf_poll_interval_seconds | int }}"
+
+- name: "[fdf/registry] Patch image registry operator — PVC storage + Managed"
+  kubernetes.core.k8s:
+    host: "{{ _k8s_auth.host }}"
+    api_key: "{{ _k8s_auth.api_key | default(omit) }}"
+    kubeconfig: "{{ _k8s_auth.kubeconfig | default(omit) }}"
+    validate_certs: "{{ _k8s_auth.validate_certs }}"
+    api_version: imageregistry.operator.openshift.io/v1
+    kind: Config
+    name: cluster
+    definition:
+      spec:
+        managementState: Managed
+        replicas: 2
+        storage:
+          pvc:
+            claim: "{{ fdf_registry_pvc_name }}"
+
+- name: "[fdf/registry] Image registry configured"
+  ansible.builtin.debug:
+    msg:
+      - "=== OCP Image Registry ==="
+      - "PVC           : {{ fdf_registry_pvc_name }} ({{ fdf_registry_pvc_size }})"
+      - "Namespace     : {{ fdf_registry_pvc_namespace }}"
+      - "StorageClass  : {{ fdf_registry_storage_class }} (CephFS RWX)"
+      - "Registry state: Managed"

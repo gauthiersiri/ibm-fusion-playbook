@@ -29,13 +29,19 @@ fdf_node_selector_key: "node-role.kubernetes.io/worker"
 # LocalVolumeDiscovery name (LSO creates one per cluster)
 fdf_lvd_name: "auto-discover-devices"
 
+# Node label used by the LocalVolumeDiscovery nodeSelector. It drives which nodes
+# get a LocalVolumeDiscoveryResult (console: Compute > Nodes > <node> > Disks).
+# Broader than fdf_node_label_key so every worker shows its disks; the
+# LocalVolumeSet still only provisions PVs on fdf_node_label_key nodes.
+fdf_lvd_node_label_key: "node-role.kubernetes.io/worker"
+
 # LocalVolumeSet / StorageClass name
 fdf_lvs_name: "localblock"
 fdf_storage_class: "localblock"
 
 # Node name pattern — Option B for node discovery.
 # Case-insensitive substring match on node names.
-# Example: "infra" matches itz-avhnox-infra-1, itz-avhnox-infra-2, …
+# Example: "infra" matches <cluster>-infra-1, <cluster>-infra-2, …
 # Leave empty to fall back to label selector (Option C).
 fdf_node_name_pattern: ""
 
@@ -76,3 +82,13 @@ fdf_default_storage_class: "ocs-storagecluster-ceph-rbd"
 fdf_wait_seconds: 900       # FDF operators install: ~15 min
 fdf_sc_wait_seconds: 1800   # StorageCluster (Ceph bootstrap): ~20-30 min
 fdf_poll_interval_seconds: 30
+
+# OpenShift internal image registry — CephFS RWX backing
+# Set fdf_configure_registry: false to skip this step entirely.
+fdf_configure_registry: true
+fdf_registry_pvc_name: "image-registry-storage"
+fdf_registry_pvc_namespace: "openshift-image-registry"
+# StorageClass produced by ODF for CephFS (ReadWriteMany)
+fdf_registry_storage_class: "ocs-storagecluster-cephfs"
+# Size of the registry PVC — override per environment
+fdf_registry_pvc_size: "100Gi"

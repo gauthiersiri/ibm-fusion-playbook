@@ -16,7 +16,7 @@
 #     Query all nodes, keep those whose name contains the pattern.
 #     Case-insensitive substring match.
 #     Example:
-#       fdf_node_name_pattern: "infra"   → matches itz-avhnox-infra-1, infra-node-2, …
+#       fdf_node_name_pattern: "infra"   → matches <cluster>-infra-1, infra-node-2, …
 #
 #   Option C — fdf_node_selector_key (default: node-role.kubernetes.io/worker)
 #     Query nodes by label selector. ALL matched nodes are used.

@@ -11,3 +11,7 @@ inventory/host_vars/*
 
 # Bob agent workspace
 .bob/
+!inventory/host_vars/iscsi_server.yml.example
+
+# Backup files
+*.bak

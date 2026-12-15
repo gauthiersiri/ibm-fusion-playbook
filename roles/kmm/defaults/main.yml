@@ -1,0 +1,27 @@
+---
+# roles/kmm/defaults/main.yml
+# Kernel Module Management (KMM) operator — Red Hat
+# ref: https://docs.openshift.com/container-platform/latest/hardware_enablement/kmm-kernel-module-management.html
+#
+# KMM is a prerequisite for IBM Fusion Access for SAN (since 2.13).
+# It allows loading out-of-tree kernel modules (e.g. GPFS) on OCP worker nodes.
+
+# Namespace — mandatory, must be openshift-kmm
+# ref: KMM docs: "KMM must be installed in the openshift-kmm namespace."
+kmm_namespace: "openshift-kmm"
+
+# OLM Subscription settings
+# ref: OCP OperatorHub — Kernel Module Management Operator
+kmm_subscription_name: "kernel-module-management"
+kmm_operatorgroup_name: "kernel-module-management"
+kmm_channel: "stable"
+kmm_source: "redhat-operators"
+kmm_source_namespace: "openshift-marketplace"
+kmm_install_plan_approval: "Automatic"
+
+# Deployment to verify after install
+kmm_controller_deployment: "kmm-operator-controller"
+
+# Timing
+kmm_wait_seconds: 300
+kmm_poll_interval_seconds: 15

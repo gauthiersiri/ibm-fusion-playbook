@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: "{{ fdf_registry_pvc_name }}"
+  namespace: "{{ fdf_registry_pvc_namespace }}"
+spec:
+  accessModes:
+    - ReadWriteMany
+  storageClassName: "{{ fdf_registry_storage_class }}"
+  resources:
+    requests:
+      storage: "{{ fdf_registry_pvc_size }}"

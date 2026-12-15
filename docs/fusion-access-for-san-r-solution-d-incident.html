@@ -1,0 +1,304 @@
+
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Fusion Access for SAN — Résolution d'incident</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #1f2328;
+    background: #ffffff;
+    padding: 32px 16px 48px;
+  }
+  .page { max-width: 760px; margin: 0 auto; }
+
+  h1 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { color: #57606a; font-size: 13px; margin-bottom: 28px; }
+
+  h2 {
+    font-size: 13px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #57606a;
+    border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 6px;
+    margin: 28px 0 14px;
+  }
+
+  /* KPI row */
+  .kpi-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+  .kpi {
+    flex: 1; min-width: 140px;
+    background: #f7f8fa;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    padding: 12px 16px;
+  }
+  .kpi-label { font-size: 11px; color: #57606a; text-transform: uppercase; letter-spacing: 0.04em; }
+  .kpi-value { font-size: 18px; font-weight: 700; color: #1f2328; margin-top: 2px; }
+  .kpi-sub { font-size: 11px; color: #57606a; }
+
+  /* Timeline */
+  .timeline { list-style: none; position: relative; padding-left: 28px; }
+  .timeline::before {
+    content: '';
+    position: absolute; left: 8px; top: 6px; bottom: 6px;
+    width: 2px; background: #e5e7eb;
+  }
+  .timeline li { position: relative; margin-bottom: 18px; }
+  .timeline li::before {
+    content: '';
+    position: absolute; left: -24px; top: 6px;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: #3b82d4; border: 2px solid #ffffff;
+    box-shadow: 0 0 0 2px #3b82d4;
+  }
+  .timeline li.done::before { background: #22863a; box-shadow: 0 0 0 2px #22863a; }
+  .timeline li.warn::before { background: #b45309; box-shadow: 0 0 0 2px #b45309; }
+
+  .step-title { font-weight: 600; font-size: 14px; }
+  .step-body { color: #57606a; font-size: 13px; margin-top: 2px; }
+  code {
+    font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 12px;
+    background: #f0f1f3;
+    border: 1px solid #e5e7eb;
+    border-radius: 3px;
+    padding: 1px 5px;
+  }
+
+  /* Table */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; font-weight: 600;
+    border-bottom: 2px solid #e5e7eb;
+    padding: 6px 10px; background: #f7f8fa;
+    color: #57606a; font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  td { padding: 7px 10px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+
+  .badge {
+    display: inline-block;
+    font-size: 11px; font-weight: 600;
+    padding: 2px 7px; border-radius: 3px;
+  }
+  .badge-green { background: #d1fae5; color: #065f46; }
+  .badge-red   { background: #fee2e2; color: #991b1b; }
+  .badge-blue  { background: #dbeafe; color: #1e40af; }
+  .badge-gray  { background: #f0f1f3; color: #57606a; }
+
+  .callout {
+    background: #f7f8fa;
+    border-left: 3px solid #3b82d4;
+    border-radius: 0 4px 4px 0;
+    padding: 10px 14px;
+    font-size: 13px;
+    color: #1f2328;
+    margin: 12px 0;
+  }
+  .callout strong { color: #1f2328; }
+
+  .lessons { list-style: none; padding: 0; }
+  .lessons li {
+    padding: 8px 12px 8px 32px;
+    border: 1px solid #e5e7eb;
+    border-radius: 5px;
+    margin-bottom: 8px;
+    position: relative;
+    font-size: 13px;
+  }
+  .lessons li::before {
+    content: "▸";
+    position: absolute; left: 12px;
+    color: #3b82d4; font-size: 13px;
+  }
+
+  footer {
+    margin-top: 48px;
+    padding-top: 14px;
+    border-top: 1px solid #e5e7eb;
+    text-align: center;
+    font-size: 11px;
+    color: #57606a;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>Fusion Access for SAN — Résolution d'incident iSCSI</h1>
+  <p class="subtitle">Cluster OpenShift · IBM Spectrum Scale 6.0.1.0 · Durée totale estimée : ~2–3 h</p>
+
+  
+  <div class="kpi-row">
+    <div class="kpi">
+      <div class="kpi-label">Cause racine</div>
+      <div class="kpi-value">Reboot iSCSI</div>
+      <div class="kpi-sub">Superblocs GPFS effacés</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Nœuds GPFS</div>
+      <div class="kpi-value">8 / 8</div>
+      <div class="kpi-sub">Active après résolution</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">LUNs iSCSI</div>
+      <div class="kpi-value">2 × 200 GiB</div>
+      <div class="kpi-sub">Pool system — 1-way</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Filesystem</div>
+      <div class="kpi-value">Healthy ✓</div>
+      <div class="kpi-sub">Monté sur 8 nœuds</div>
+    </div>
+  </div>
+
+  
+  <h2>Cause racine</h2>
+  <div class="callout">
+    Le serveur iSCSI (<code>10.10.10.202:3260</code>) a été rebooté, ce qui a <strong>effacé les superblocs GPFS/NSD</strong> sur les 3 LUNs. GPFS ne pouvait plus lire les NSD Volume IDs → erreur <code>DeviceNotFound</code> → perte du FS Manager → exit code 116 sur toutes les commandes <code>mm*</code>. Les LocalDisk CRs existantes pointaient vers des disques corrompus et étaient bloquées par des finalizers.
+  </div>
+
+  
+  <h2>Étapes de résolution</h2>
+  <ol class="timeline">
+
+    <li class="done">
+      <div class="step-title">1 · Diagnostic — identification de la corruption</div>
+      <div class="step-body">
+        Vérification des superblocs via <code>dd if=/dev/sda bs=4096 count=4 | strings</code> → sortie vide, données effacées.
+        Confirmation avec <code>mmgetstate -a</code> → tous les nœuds en erreur. Exit code 116 sur <code>mmcrnsd</code>.
+      </div>
+    </li>
+
+    <li class="done">
+      <div class="step-title">2 · Suppression du Filesystem CR bloqué</div>
+      <div class="step-body">
+        Le CR <code>filesystem1</code> était en attente de suppression, bloqué par le finalizer
+        <code>scale.spectrum.ibm.com/filesystemfinalizer</code>.<br />
+        <strong>Solution :</strong> retrait du finalizer via JSON-Patch <code>curl</code> depuis un pod GPFS (le SA <code>core</code> a les droits PATCH), puis <code>resources_delete</code>.
+        Nettoyage GPFS avec <code>mmdelfs filesystem1 -p</code> (confirmation : <em>"filesystem1 is not known"</em>).
+      </div>
+    </li>
+
+    <li class="done">
+      <div class="step-title">3 · Suppression des LocalDisk CRs corrompues</div>
+      <div class="step-body">
+        Même mécanisme : retrait des finalizers <code>scale.spectrum.ibm.com/localdiskfinalizer</code>
+        sur les deux CRs (<code>localdisk-0x6001405...</code> et <code>localdisk-0x60014057...</code>)
+        via JSON-Patch, puis suppression.<br />
+        Vérification : <code>mmlsnsd</code> → <em>"No disks were found"</em>.
+      </div>
+    </li>
+
+    <li class="done">
+      <div class="step-title">4 · Mise à jour du CR Cluster — localDevicePaths</div>
+      <div class="step-body">
+        Ajout de <code>nsdDevicesConfig.bypassDiscovery: true</code> avec les 2 LUNs référencées
+        par leur <strong>WWN stable</strong> (chemin <code>/dev/disk/by-id/scsi-3...</code>)
+        plutôt que par <code>/dev/sdX</code> (instable après reboot).<br />
+        L'operator a régénéré le ConfigMap <code>ibm-spectrum-scale-device-discovery</code> et propagé
+        le script <code>nsddevices</code> sur tous les nœuds (RC=0 confirmé).
+      </div>
+    </li>
+
+    <li class="done">
+      <div class="step-title">5 · Redémarrage GPFS</div>
+      <div class="step-body">
+        <code>mmshutdown -a</code> puis <code>mmstartup -a</code> → tous les 8 nœuds
+        revenus à l'état <code>active</code>.
+      </div>
+    </li>
+
+    <li class="done">
+      <div class="step-title">6 · Création des LocalDisk CRs</div>
+      <div class="step-body">
+        Création de 2 nouveaux CRs (<code>localdisk-lun0</code> et <code>localdisk-lun1</code>)
+        avec <code>spec.node: <cluster>-worker-1</code> et le chemin WWN comme <code>spec.device</code>.<br />
+        L'operator a exécuté <code>mmchnsd</code> pour assigner les 8 nœuds comme serveurs NSD.
+        Les CRs sont passés à <code>type: shared</code>, <code>Ready: True</code>,
+        <code>Healthy: True</code>, I/O fonctionnel sur les 8 nœuds.
+      </div>
+    </li>
+
+    <li class="done">
+      <div class="step-title">7 · Création du Filesystem CR</div>
+      <div class="step-body">
+        CR <code>filesystem1</code> créé avec <code>spec.local.type: shared</code>,
+        <code>replication: 1-way</code>, <code>blockSize: 4M</code>,
+        pool <code>system</code> référençant <code>localdisk-lun0</code> et <code>localdisk-lun1</code>.<br />
+        L'operator a exécuté <code>mmcrfs</code> + <code>mmmount</code> automatiquement.
+      </div>
+    </li>
+
+    <li class="done">
+      <div class="step-title">8 · Vérification finale — état Healthy</div>
+      <div class="step-body">
+        Filesystem CR status : <code>Success: True</code>, <code>Healthy: True</code>,
+        <code>Mounted: True</code> sur 8 nœuds.
+        Capacité : 400 GiB. StorageClass CSI <code>filesystem1</code> recréée automatiquement.
+      </div>
+    </li>
+
+  </ol>
+
+  
+  <h2>État final des ressources Kubernetes</h2>
+  <table>
+    <thead>
+      <tr><th>Ressource</th><th>Nom</th><th>Statut</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Cluster CR</td>
+        <td><code>ibm-spectrum-scale</code></td>
+        <td><span class="badge badge-green">Success</span></td>
+      </tr>
+      <tr>
+        <td>Filesystem CR</td>
+        <td><code>filesystem1</code></td>
+        <td><span class="badge badge-green">Healthy · Mounted (8/8)</span></td>
+      </tr>
+      <tr>
+        <td>LocalDisk CR</td>
+        <td><code>localdisk-lun0</code> (WWN <code>6001405efe4...</code>)</td>
+        <td><span class="badge badge-green">Healthy · Ready · Available</span></td>
+      </tr>
+      <tr>
+        <td>LocalDisk CR</td>
+        <td><code>localdisk-lun1</code> (WWN <code>600140572fb...</code>)</td>
+        <td><span class="badge badge-green">Healthy · Ready · Available</span></td>
+      </tr>
+      <tr>
+        <td>Core pods (8)</td>
+        <td><code><cluster>-{infra,worker}-*</code></td>
+        <td><span class="badge badge-green">Running 2/2</span></td>
+      </tr>
+      <tr>
+        <td>StorageClass CSI</td>
+        <td><code>filesystem1</code></td>
+        <td><span class="badge badge-green">Recréée automatiquement</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  
+  <h2>Points clés à retenir</h2>
+  <ul class="lessons">
+    <li><strong>Finalizers bloquants :</strong> pour supprimer un CR GPFS bloqué, utiliser JSON-Patch <code>curl</code> depuis un pod GPFS (le SA <code>ibm-spectrum-scale-core</code> a les droits PATCH sur les CRs GPFS).</li>
+    <li><strong>Chemins stables :</strong> toujours référencer les LUNs iSCSI par <code>/dev/disk/by-id/scsi-&lt;WWN&gt;</code> plutôt que <code>/dev/sdX</code> — le nom de device peut changer après un reboot du nœud ou du serveur iSCSI.</li>
+    <li><strong>bypassDiscovery + localDevicePaths :</strong> le CR <code>Cluster</code> est la seule source de vérité pour <code>nsddevices</code> — ne jamais éditer le ConfigMap directement, l'operator l'écrase au redémarrage.</li>
+    <li><strong>Workflow LocalDisk → Filesystem :</strong> les CRs <code>LocalDisk</code> doivent être créés <em>avant</em> le CR <code>Filesystem</code> qui les référence. L'operator ne crée pas les LocalDisk automatiquement pour des LUNs vierges.</li>
+    <li><strong>L'operator se charge de tout :</strong> une fois le CR <code>Filesystem</code> créé, l'operator exécute automatiquement <code>mmcrnsd</code>, <code>mmcrfs</code>, <code>mmmount</code> et crée la StorageClass CSI.</li>
+  </ul>
+
+  <footer>Made with IBM Bob</footer>
+</div>
+</body>
+</html>

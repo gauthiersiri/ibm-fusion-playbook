@@ -1,6 +1,6 @@
 # PROGRESS — Mémoire de session
 
-> Dernière mise à jour : session templates + nouveau cluster 4.21 (itz-hvjn0p)
+> Dernière mise à jour : session templates + nouveau cluster 4.21 (<cluster-c>)
 
 > Ce fichier est la mémoire de développement du projet.  
 > À lire en début de nouvelle conversation pour reprendre où on s'est arrêté.
@@ -11,7 +11,7 @@
 
 | Paramètre | Valeur |
 |---|---|
-| API endpoint | `https://api.itz-hvjn0p.infra01-lb.lon04.techzone.ibm.com:6443` |
+| API endpoint | `https://api.<cluster>.<domain>:6443` |
 | Version OCP | **4.21.24** |
 | Topologie | 3 masters · 3 infra · 5 workers |
 | Auth Ansible | `ocp_username: kubeadmin` dans `host_vars/ocp_cluster.yml` |
@@ -22,13 +22,13 @@
 
 | Cluster | OCP | Résultat |
 |---|---|---|
-| `itz-avhnox` | 4.21.24 | ✅ Run complet validé |
-| `itz-ijc4a1` | 4.19.38 | ❌ `ocs-operator` non installé par ODF 4.19 — à investiguer |
-| `itz-hvjn0p` | 4.21.24 | ✅ Run complet validé (templates + node pattern "infra") |
+| `<cluster-a>` | 4.21.24 | ✅ Run complet validé |
+| `<cluster-b>` | 4.19.38 | ❌ `ocs-operator` non installé par ODF 4.19 — à investiguer |
+| `<cluster-c>` | 4.21.24 | ✅ Run complet validé (templates + node pattern "infra") |
 
 ### Nœuds infra (stockage ODF)
 
-Les 3 nœuds `itz-avhnox-infra-{1,2,3}` ont chacun **4 disques bruts** :
+Les 3 nœuds `<cluster-a>-infra-{1,2,3}` ont chacun **4 disques bruts** :
 
 | Disque | Taille | Utilisation |
 |---|---|---|

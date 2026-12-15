@@ -1,11 +1,12 @@
 ---
 # roles/multicluster_engine/tasks/instance.yml
 # Create the MultiClusterEngine CR.
-# Only one instance is allowed per cluster (name: multiclusterengine).
+# Only one instance is allowed per cluster, whatever its name: the CR may already
+# exist under another name (e.g. "engine", created by the console/OLM).
 # ref: Red Hat docs: "It can take up to 10 minutes for the MultiClusterEngine
 #      custom resource status to display as Available."
 
-- name: "[mce/instance] Check if MultiClusterEngine CR already exists"
+- name: "[mce/instance] Check if a MultiClusterEngine CR already exists (any name)"
   kubernetes.core.k8s_info:
     host: "{{ _k8s_auth.host }}"
     api_key: "{{ _k8s_auth.api_key | default(omit) }}"
@@ -13,12 +14,11 @@
     validate_certs: "{{ _k8s_auth.validate_certs }}"
     api_version: multicluster.openshift.io/v1
     kind: MultiClusterEngine
-    name: "{{ mce_instance_name }}"
   register: _mce_cr_check
 
 - name: "[mce/instance] MultiClusterEngine CR already exists — skipping"
   ansible.builtin.debug:
-    msg: "MultiClusterEngine '{{ mce_instance_name }}' already exists. Skipping."
+    msg: "MultiClusterEngine '{{ _mce_cr_check.resources[0].metadata.name }}' already exists. Skipping."
   when: _mce_cr_check.resources | length > 0
 
 - name: "[mce/instance] Create MultiClusterEngine CR"
@@ -39,7 +39,6 @@
     validate_certs: "{{ _k8s_auth.validate_certs }}"
     api_version: multicluster.openshift.io/v1
     kind: MultiClusterEngine
-    name: "{{ mce_instance_name }}"
   register: _mce_status
   until: >-
     _mce_status.resources | length > 0
@@ -50,5 +49,5 @@
 - name: "[mce/instance] MultiClusterEngine is Available"
   ansible.builtin.debug:
     msg:
-      - "MultiClusterEngine : {{ mce_instance_name }}"
+      - "MultiClusterEngine : {{ _mce_status.resources[0].metadata.name }}"
       - "Phase              : {{ _mce_status.resources[0].status.phase }}"

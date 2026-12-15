@@ -1,0 +1,19 @@
+---
+# roles/fusion_access_san/defaults/main.yml
+
+# iSCSI target server — inventory hostname (must be in [iscsi_servers] group)
+fusion_san_iscsi_server_host: "iscsi_server"
+
+# iSCSI target server IP (used for discovery from workers)
+fusion_san_iscsi_server_ip: "10.10.10.202"
+fusion_san_iscsi_server_port: 3260
+
+# Target IQN (must match iscsi_target_iqn on the server)
+fusion_san_target_iqn: "iqn.2022-06.com.scale.scalenode1:tgt0"
+
+# MachineConfig — apply iscsid/iscsi/multipathd to workers
+fusion_san_machineconfig_name: "worker-iscsi-configuration"
+fusion_san_machineconfig_role: "worker"
+
+# Timing
+fusion_san_mcp_wait_minutes: 40

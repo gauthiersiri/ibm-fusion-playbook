@@ -1,0 +1,464 @@
+
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Serveur iSCSI — Procédure d'installation complète</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif;
+    font-size: 14px; line-height: 1.6; color: #1f2328;
+    background: #ffffff; padding: 32px 16px 56px;
+  }
+  .page { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { color: #57606a; font-size: 13px; margin-bottom: 28px; }
+  h2 {
+    font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.06em; color: #57606a; border-bottom: 1px solid #e5e7eb;
+    padding-bottom: 6px; margin: 32px 0 14px;
+  }
+  .step { margin-bottom: 28px; }
+  .step-header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+  .step-num {
+    flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%;
+    background: #3b82d4; color: #fff; font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .step-num.plus { background: #7c5cd8; }
+  .step-title { font-weight: 600; font-size: 15px; }
+  .step-body { color: #57606a; font-size: 13px; margin-bottom: 10px; padding-left: 32px; }
+  pre {
+    background: #1f2328; color: #e6edf3; border-radius: 6px;
+    padding: 14px 16px; font-family: "SFMono-Regular", Consolas, monospace;
+    font-size: 12px; line-height: 1.7; overflow-x: auto;
+    margin: 0 0 10px 32px; white-space: pre;
+  }
+  .comment { color: #8b949e; }
+  .ok { color: #56d364; }
+  code {
+    font-family: "SFMono-Regular", Consolas, monospace; font-size: 12px;
+    background: #f0f1f3; border: 1px solid #e5e7eb;
+    border-radius: 3px; padding: 1px 5px;
+  }
+  .callout {
+    margin: 0 0 10px 32px; background: #f7f8fa;
+    border-left: 3px solid #3b82d4; border-radius: 0 4px 4px 0;
+    padding: 9px 13px; font-size: 13px; color: #1f2328;
+  }
+  .callout.warn  { border-left-color: #d29922; background: #fffbeb; }
+  .callout.green { border-left-color: #22863a; background: #f0fff4; }
+  strong { font-weight: 600; }
+
+  .options { padding-left: 32px; margin-bottom: 10px; }
+  .option-label {
+    display: inline-block; font-size: 11px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.05em;
+    padding: 3px 10px; border-radius: 3px 3px 0 0;
+    border: 1px solid #e5e7eb; border-bottom: none;
+    margin-right: 4px; color: #57606a; background: #f7f8fa;
+  }
+  .option-label.a { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+  .option-label.b { background: #d1fae5; color: #065f46; border-color: #6ee7b7; }
+  .option-block {
+    border: 1px solid #e5e7eb; border-radius: 0 4px 4px 4px;
+    padding: 14px; margin-bottom: 14px;
+  }
+  .option-block.a { border-color: #93c5fd; }
+  .option-block.b { border-color: #6ee7b7; }
+  .option-desc { font-size: 13px; color: #57606a; margin-bottom: 10px; }
+  .option-block pre    { margin-left: 0; }
+  .option-block .callout { margin-left: 0; }
+  .divider {
+    text-align: center; color: #57606a; font-size: 12px; font-weight: 600;
+    margin: 4px 0 10px; position: relative;
+  }
+  .divider::before, .divider::after {
+    content: ''; position: absolute; top: 50%;
+    width: 42%; height: 1px; background: #e5e7eb;
+  }
+  .divider::before { left: 0; }
+  .divider::after  { right: 0; }
+
+  .boot-chain { margin: 0 0 10px 32px; font-family: "SFMono-Regular", Consolas, monospace; font-size: 12px; }
+  .boot-chain .row { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border-radius: 4px; margin-bottom: 3px; }
+  .boot-chain .row.gpfs  { background: #ede9fe; color: #5b21b6; }
+  .boot-chain .row.mount { background: #dbeafe; color: #1e40af; }
+  .boot-chain .row.loop  { background: #d1fae5; color: #065f46; }
+  .boot-chain .row.tgt   { background: #fef3c7; color: #92400e; }
+  .boot-chain .row.iscsi { background: #f0f1f3; color: #1f2328; }
+  .boot-chain .arrow { color: #57606a; padding-left: 18px; font-size: 11px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left; font-weight: 600; border-bottom: 2px solid #e5e7eb;
+    padding: 6px 10px; background: #f7f8fa;
+    color: #57606a; font-size: 11px; text-transform: uppercase;
+  }
+  td { padding: 6px 10px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+
+  footer {
+    margin-top: 48px; padding-top: 14px; border-top: 1px solid #e5e7eb;
+    text-align: center; font-size: 11px; color: #57606a;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>Serveur iSCSI avec targetcli</h1>
+  <p class="subtitle">Installation complète · <strong>RHEL / Rocky / CentOS Stream</strong> · service <code>target</code> · Backstores block via loop devices · LUNs sur filesystem GPFS · Résistant aux reboots</p>
+
+  <table>
+    <thead><tr><th>Paramètre</th><th>Valeur (adapter à votre env)</th></tr></thead>
+    <tbody>
+      <tr><td>Distro</td><td>RHEL 8/9 · Rocky · CentOS Stream</td></tr>
+      <tr><td>Service iSCSI</td><td><code>target.service</code> (paquet <code>targetcli</code>)</td></tr>
+      <tr><td>IP du serveur iSCSI</td><td><code>10.10.10.202</code></td></tr>
+      <tr><td>Filesystem GPFS</td><td><code>/scale/fs1</code> (monté par <code>gpfs.service</code>)</td></tr>
+      <tr><td>Répertoire de stockage</td><td><code>/scale/fs1/</code></td></tr>
+      <tr><td>Taille par LUN</td><td><code>200G</code></td></tr>
+      <tr><td>Nombre de LUNs</td><td>3 (lun0, lun1, lun2)</td></tr>
+      <tr><td>Loop devices</td><td><code>/dev/loop10</code>, <code>/dev/loop11</code>, <code>/dev/loop12</code></td></tr>
+      <tr><td>IQN de la target</td><td><code>iqn.2022-06.com.scale.scalenode1:tgt0</code></td></tr>
+    </tbody>
+  </table>
+
+  
+  <h2>Ordre de démarrage au boot</h2>
+
+  <div class="boot-chain">
+    <div class="row gpfs">① gpfs.service — charge le module kernel GPFS</div>
+    <div class="arrow">↓</div>
+    <div class="row mount">② scale-fs1.mount — monte /scale/fs1 (via fstab, type gpfs)</div>
+    <div class="arrow">↓ wait-gpfs-mount.service (boucle jusqu'au mountpoint)</div>
+    <div class="row loop">③ rc-local.service — losetup loop10/11/12 → /scale/fs1/iscsilun*</div>
+    <div class="arrow">↓</div>
+    <div class="row tgt">④ target.service — targetctl restore → backstores write-thru activated</div>
+    <div class="arrow">↓</div>
+    <div class="row iscsi">⑤ Sessions iSCSI reconnectées automatiquement par les workers</div>
+  </div>
+  <div class="callout warn" style="margin-top:10px">
+    ⚠️ <strong>Spécificité GPFS :</strong> <code>/scale/fs1</code> est dans <code>/etc/fstab</code> avec l'option <code>noauto</code> mais systemd tente quand même le montage via l'unit générée. Le montage échoue (<em>"unknown filesystem type 'gpfs'"</em>) car le module kernel n'est pas encore chargé. C'est <code>gpfs.service</code> qui charge le module et remonte le filesystem ~60s plus tard. <code>wait-gpfs-mount.service</code> absorbe cette attente.
+  </div>
+
+  
+  <h2>Partie 1 — Serveur iSCSI</h2>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">1</div><div class="step-title">Installer targetcli</div></div>
+    <pre><span class="comment"># Installer le paquet officiel RHEL (pas targetcli-fb)</span>
+sudo dnf install -y targetcli
+
+<span class="comment"># Activer le service — NE PAS le démarrer maintenant</span>
+<span class="comment"># Les loop devices et la config n'existent pas encore</span>
+sudo systemctl enable target.service</pre>
+  </div>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">2</div><div class="step-title">Allouer les fichiers backing avec fallocate</div></div>
+    <div class="step-body"><strong>fallocate</strong> pré-alloue physiquement les blocs — contrairement à <code>truncate</code> (sparse) qui risque de manquer d'espace au milieu d'une opération GPFS.</div>
+    <pre><span class="comment"># Allouer les 3 fichiers sur le filesystem GPFS</span>
+sudo fallocate -l 200G /scale/fs1/iscsilun0
+sudo fallocate -l 200G /scale/fs1/iscsilun1
+sudo fallocate -l 200G /scale/fs1/iscsilun2
+
+ls -lsh /scale/fs1/iscsilun*</pre>
+    <div class="callout warn">⚠️ <strong>Ne pas utiliser truncate</strong> — un fichier sparse ne pré-alloue pas les blocs. Un reboot brutal peut laisser des trous, corrompant les superblocs GPFS.</div>
+  </div>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">3</div><div class="step-title">Attacher les loop devices</div></div>
+    <pre><span class="comment"># Numéros élevés pour éviter les conflits avec les loop devices système</span>
+sudo losetup /dev/loop10 /scale/fs1/iscsilun0
+sudo losetup /dev/loop11 /scale/fs1/iscsilun1
+sudo losetup /dev/loop12 /scale/fs1/iscsilun2
+
+sudo losetup -l | grep iscsilun</pre>
+  </div>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">4</div><div class="step-title">Service d'attente du montage GPFS</div></div>
+    <div class="step-body"><code>/scale/fs1</code> est monté par <code>gpfs.service</code> ~60s après le début du boot. Ce service attend activement que le montage soit disponible.</div>
+    <pre>sudo tee /etc/systemd/system/wait-gpfs-mount.service &lt;&lt; 'EOF'
+[Unit]
+Description=Wait for /scale/fs1 to be mounted (GPFS)
+After=gpfs.service
+Wants=gpfs.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/bash -c 'until mountpoint -q /scale/fs1; do sleep 2; done'
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable wait-gpfs-mount.service</pre>
+  </div>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">5</div><div class="step-title">Rendre les loop devices persistants au reboot</div></div>
+    <div class="step-body">Choisir <strong>une seule option</strong>.</div>
+    <div class="options">
+
+      <div class="option-label a">Option A — systemd (recommandé)</div>
+      <div class="option-block a">
+        <pre>for LUN in 0 1 2; do
+  LOOP=$((LUN + 10))
+sudo tee /etc/systemd/system/loop-iscsilun${LUN}.service &lt;&lt; EOF
+[Unit]
+Description=Loop device for iscsilun${LUN}
+After=wait-gpfs-mount.service
+Requires=wait-gpfs-mount.service
+Before=target.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/sbin/losetup /dev/loop${LOOP} /scale/fs1/iscsilun${LUN}
+ExecStop=/sbin/losetup -d /dev/loop${LOOP}
+
+[Install]
+WantedBy=multi-user.target
+EOF
+done
+
+sudo systemctl daemon-reload
+sudo systemctl enable loop-iscsilun0.service loop-iscsilun1.service loop-iscsilun2.service
+
+sudo mkdir -p /etc/systemd/system/target.service.d/
+sudo tee /etc/systemd/system/target.service.d/wait-loops.conf &lt;&lt; 'EOF'
+[Unit]
+After=loop-iscsilun0.service loop-iscsilun1.service loop-iscsilun2.service
+Requires=loop-iscsilun0.service loop-iscsilun1.service loop-iscsilun2.service
+EOF
+
+sudo systemctl daemon-reload</pre>
+      </div>
+
+      <div class="divider">ou</div>
+
+      <div class="option-label b">Option B — rc.local (lab) ✅ testé</div>
+      <div class="option-block b">
+        <pre>sudo systemctl enable rc-local
+
+sudo tee /etc/rc.d/rc.local &lt;&lt; 'EOF'
+#!/bin/bash
+losetup /dev/loop10 /scale/fs1/iscsilun0
+losetup /dev/loop11 /scale/fs1/iscsilun1
+losetup /dev/loop12 /scale/fs1/iscsilun2
+EOF
+sudo chmod +x /etc/rc.d/rc.local
+
+sudo mkdir -p /etc/systemd/system/rc-local.service.d/
+sudo tee /etc/systemd/system/rc-local.service.d/wait-gpfs.conf &lt;&lt; 'EOF'
+[Unit]
+After=wait-gpfs-mount.service
+Requires=wait-gpfs-mount.service
+EOF
+
+sudo mkdir -p /etc/systemd/system/target.service.d/
+sudo tee /etc/systemd/system/target.service.d/wait-loops.conf &lt;&lt; 'EOF'
+[Unit]
+After=wait-gpfs-mount.service rc-local.service
+Requires=wait-gpfs-mount.service
+EOF
+
+sudo systemctl daemon-reload</pre>
+        <div class="callout green">✅ <strong>Testé et validé</strong> — séquence confirmée : <code>gpfs.service</code> → <code>scale-fs1.mount</code> → <code>wait-gpfs-mount</code> → <code>rc-local</code> → <code>target.service</code> → backstores <code>write-thru activated</code>.</div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">6</div><div class="step-title">Créer les backstores block et la target iSCSI</div></div>
+    <pre><span class="comment"># Backstores block — write-thru, pas de cache applicatif</span>
+sudo targetcli /backstores/block create iscsilun0 /dev/loop10
+sudo targetcli /backstores/block create iscsilun1 /dev/loop11
+sudo targetcli /backstores/block create iscsilun2 /dev/loop12
+
+<span class="comment"># Target — TPG1 et portail 0.0.0.0:3260 créés automatiquement</span>
+sudo targetcli /iscsi create iqn.2022-06.com.scale.scalenode1:tgt0
+
+<span class="comment"># LUNs</span>
+sudo targetcli /iscsi/iqn.2022-06.com.scale.scalenode1:tgt0/tpg1/luns \
+  create /backstores/block/iscsilun0
+sudo targetcli /iscsi/iqn.2022-06.com.scale.scalenode1:tgt0/tpg1/luns \
+  create /backstores/block/iscsilun1
+sudo targetcli /iscsi/iqn.2022-06.com.scale.scalenode1:tgt0/tpg1/luns \
+  create /backstores/block/iscsilun2</pre>
+  </div>
+
+  
+  <h2>Partie 2 — Initiateurs iSCSI sur OpenShift</h2>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">7</div><div class="step-title">Activer iscsid sur les nœuds workers via MachineConfig</div></div>
+    <div class="step-body">
+      Appliquer ce MachineConfig depuis un poste avec accès au cluster. Il active <code>iscsid</code>, <code>iscsi</code> et <code>multipathd</code> sur tous les workers. Les nœuds redémarrent l'un après l'autre (rolling reboot géré par MCO).
+    </div>
+    <pre>sudo tee worker-iscsi-configuration.yaml &lt;&lt; 'EOF'
+apiVersion: machineconfiguration.openshift.io/v1
+kind: MachineConfig
+metadata:
+  labels:
+    machineconfiguration.openshift.io/role: worker
+  name: worker-iscsi-configuration
+spec:
+  config:
+    ignition:
+      version: 3.2.0
+    systemd:
+      units:
+        - name: iscsid.service
+          enabled: true
+        - name: iscsi.service
+          enabled: true
+        - name: multipathd.service
+          enabled: true
+EOF
+
+oc apply -f worker-iscsi-configuration.yaml
+
+<span class="comment"># Attendre que tous les workers soient Ready après le rolling reboot</span>
+oc wait mcp/worker --for condition=Updated --timeout=20m</pre>
+    <div class="callout warn">
+      ⚠️ Le MachineConfig ne s'applique qu'aux workers (<code>role: worker</code>). Les masters n'auront pas <code>/etc/iscsi/initiatorname.iscsi</code> — c'est normal.
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">8</div><div class="step-title">Récupérer les IQN et générer les ACLs targetcli</div></div>
+    <div class="step-body">
+      Exécuter ce script depuis le poste avec <code>oc</code>. Il interroge chaque worker et affiche les commandes <code>targetcli</code> prêtes à coller sur le serveur iSCSI.
+    </div>
+    <pre><span class="comment"># scripts/iscsi-acl-setup.sh</span>
+TARGET_ACL="/iscsi/iqn.2022-06.com.scale.scalenode1:tgt0/tpg1/acls"
+
+for NODE in $(oc get nodes -l 'node-role.kubernetes.io/worker' -o name | sed 's|node/||'); do
+  IQN=$(oc debug node/${NODE} -- chroot /host \
+    cat /etc/iscsi/initiatorname.iscsi 2&gt;/dev/null \
+    | grep InitiatorName | cut -d= -f2)
+  [[ -n "$IQN" ]] &amp;&amp; echo "sudo targetcli \${TARGET_ACL} create ${IQN}"
+done
+
+echo ""
+echo "sudo targetcli / saveconfig"</pre>
+    <div class="step-body">Exemple de sortie :</div>
+    <pre>sudo targetcli ${TARGET_ACL} create iqn.1994-05.com.redhat:906c5c5ae8
+sudo targetcli ${TARGET_ACL} create iqn.1994-05.com.redhat:1366e86b123
+sudo targetcli ${TARGET_ACL} create iqn.1994-05.com.redhat:4efb2c727a87
+sudo targetcli ${TARGET_ACL} create iqn.1994-05.com.redhat:d7ea92e3df
+sudo targetcli ${TARGET_ACL} create iqn.1994-05.com.redhat:8ce5b71d334e
+
+sudo targetcli / saveconfig</pre>
+  </div>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">9</div><div class="step-title">Appliquer les ACLs sur le serveur iSCSI</div></div>
+    <div class="step-body">Coller les commandes générées à l'étape précédente sur le serveur iSCSI, puis sauvegarder et démarrer target.service.</div>
+    <pre><span class="comment"># Coller ici les commandes générées par le script...</span>
+TARGET_ACL="/iscsi/iqn.2022-06.com.scale.scalenode1:tgt0/tpg1/acls"
+sudo targetcli ${TARGET_ACL} create iqn.1994-05.com.redhat:&lt;worker-1&gt;
+sudo targetcli ${TARGET_ACL} create iqn.1994-05.com.redhat:&lt;worker-2&gt;
+<span class="comment"># ...</span>
+
+<span class="comment"># Vérifier — chaque ACL doit avoir mapped_lun0, mapped_lun1, mapped_lun2</span>
+sudo targetcli ${TARGET_ACL} ls
+
+<span class="comment"># Sauvegarder et démarrer</span>
+sudo targetcli / saveconfig
+sudo systemctl start target.service
+sudo systemctl status target.service</pre>
+    <div class="step-body">Sortie attendue de <code>targetcli /backstores/block ls</code> :</div>
+    <pre>o- block .............................................................. [Storage Objects: 3]
+  o- iscsilun0 .................. [/dev/loop10 (200.0GiB) <span class="ok">write-thru activated</span>]
+  | o- alua ...................................................... [ALUA Groups: 1]
+  |   o- default_tg_pt_gp ..................... [ALUA state: <span class="ok">Active/optimized</span>]
+  o- iscsilun1 .................. [/dev/loop11 (200.0GiB) <span class="ok">write-thru activated</span>]
+  o- iscsilun2 .................. [/dev/loop12 (200.0GiB) <span class="ok">write-thru activated</span>]</pre>
+  </div>
+
+  
+  <h2>Partie 3 — Discovery iSCSI depuis les workers</h2>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">10</div><div class="step-title">Firewall sur le serveur iSCSI</div></div>
+    <pre>sudo firewall-cmd --add-service=iscsi-target --permanent
+sudo firewall-cmd --reload</pre>
+  </div>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">11</div><div class="step-title">Discovery et login depuis tous les workers</div></div>
+    <pre><span class="comment"># Discovery + login en une seule commande par worker</span>
+for WORKER in $(oc get nodes -l node-role.kubernetes.io/worker \
+  -o name | sed 's|node/||'); do
+  echo "=== $WORKER ==="
+  oc debug node/$WORKER -- chroot /host \
+    iscsiadm -m discovery -t sendtargets -p 10.10.10.202 -l
+done
+
+<span class="comment"># Vérifier que les 3 disques apparaissent sur chaque worker</span>
+for WORKER in $(oc get nodes -l node-role.kubernetes.io/worker \
+  -o name | sed 's|node/||'); do
+  echo "=== $WORKER ==="
+  oc debug node/$WORKER -- chroot /host lsblk | grep "^sd"
+done</pre>
+  </div>
+
+  
+  <h2>Checklist post-reboot du serveur iSCSI</h2>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num">12</div><div class="step-title">Vérifier la séquence de démarrage</div></div>
+    <pre><span class="comment"># 1. /scale/fs1 est monté</span>
+mountpoint /scale/fs1
+
+<span class="comment"># 2. wait-gpfs-mount terminé</span>
+sudo systemctl status wait-gpfs-mount.service
+
+<span class="comment"># 3. rc-local exécuté — loop devices attachés</span>
+sudo systemctl status rc-local.service
+sudo losetup -l | grep iscsilun
+
+<span class="comment"># 4. target.service actif — backstores write-thru activated</span>
+sudo systemctl status target.service
+sudo targetcli /backstores/block ls
+
+<span class="comment"># Si un backstore n'est pas activated</span>
+sudo systemctl restart target.service</pre>
+  </div>
+
+  
+  <h2>Ajouter un LUN supplémentaire</h2>
+
+  <div class="step">
+    <div class="step-header"><div class="step-num plus">+</div><div class="step-title">Ajouter lun3 (exemple)</div></div>
+    <pre><span class="comment"># Sur le serveur iSCSI</span>
+sudo fallocate -l 200G /scale/fs1/iscsilun3
+sudo losetup /dev/loop13 /scale/fs1/iscsilun3
+echo "losetup /dev/loop13 /scale/fs1/iscsilun3" | sudo tee -a /etc/rc.d/rc.local
+
+sudo targetcli /backstores/block create iscsilun3 /dev/loop13
+sudo targetcli /iscsi/iqn.2022-06.com.scale.scalenode1:tgt0/tpg1/luns \
+  create /backstores/block/iscsilun3
+sudo targetcli / saveconfig
+
+<span class="comment"># Rescanner depuis les workers (sans redémarrer target)</span>
+for WORKER in $(oc get nodes -l node-role.kubernetes.io/worker \
+  -o name | sed 's|node/||'); do
+  oc debug node/$WORKER -- chroot /host iscsiadm -m session --rescan
+done</pre>
+  </div>
+
+  <footer>Made with IBM Bob</footer>
+</div>
+</body>
+</html>
